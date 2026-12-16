@@ -13,6 +13,7 @@
 #include "core/config.h"
 #include "core/hook.h"
 #include "core/log.h"
+#include "glide2x/quest_log.h"
 #include "glide2x/renderer.h"
 
 namespace u9r::object_fade {
@@ -149,7 +150,7 @@ void __stdcall on_object(const uint8_t* cam, const uint8_t* obj) {
   // While the game is paused (modal gump: journal, books) the effects clock stands still, so a fade
   // started then never ends: the journal's book drawn after its first frame stayed invisible (user
   // 2026-11-29, Ctrl+L). Nothing pops in a paused world; objects appearing then show at once.
-  const bool paused = *reinterpret_cast<void* const*>(0x1325a58) != nullptr;
+  const bool paused = *reinterpret_cast<void* const*>(0x1325a58) != nullptr || quest_log::paused();
   if (!was_drawn && !g_cut && paused) ++g_paused_new;
   if (!was_drawn && !g_cut && !paused) {
     if (on_screen(g_prev_view, obj, true)) {

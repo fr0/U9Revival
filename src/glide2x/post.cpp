@@ -1,4 +1,5 @@
 #include "glide2x/shader_cache.h"
+#include "glide2x/quest_log.h"
 #include "glide2x/renderer.h"
 
 #include <d3dcompiler.h>
@@ -551,7 +552,7 @@ double Renderer::effects_clock() {
     QueryPerformanceFrequency(&f);
     inv_freq = 1.0 / double(f.QuadPart);
   }
-  const bool paused = *reinterpret_cast<void* const*>(0x1325a58) != nullptr;
+  const bool paused = *reinterpret_cast<void* const*>(0x1325a58) != nullptr || quest_log::paused();
   if (last && !paused) acc += double(now.QuadPart - last) * inv_freq;
   last = now.QuadPart;
   return acc;

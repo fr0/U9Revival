@@ -93,6 +93,8 @@ std::vector<Command> g_commands = {
 #undef BELT
     {"u9r_overlay", nullptr, kRevival, "Overlay", "Frame statistics overlay on / off.", false, false, kHotkey, L"Overlay",
      L"ToggleKey", 0x2d | E | kShift},
+    {"u9r_questlog", nullptr, kRevival, "Quest log", "Quest list and journal on / off.", false, false, kHotkey, L"QuestLog",
+     L"ToggleKey", 0x24 | E | kShift},
     {"u9r_screenshot", nullptr, kRevival, "Screenshot", "Picture of the screen in the u9r_shots folder.", false, false,
      kHotkey, L"Debug", L"ScreenshotKey", 0x91 | kShift},
     {"u9r_snapshot", nullptr, kRevival, "Memory snapshot", "Full memory snapshot for bug reports (large file).", false,

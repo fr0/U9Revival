@@ -15,4 +15,11 @@ void set_input_mapping(HWND hwnd, int game_w, int game_h, const RECT& view);
 // (0 after the call).
 void note_set_cursor_caller(uintptr_t caller);
 
+// Overlay window with its own mouse pointer (quest log): while taken, the game keeps reading the cursor
+// where it was, its warps only move that position, and the real cursor is free inside the window.
+void take_cursor(bool on);
+// Once per frame while taken: the real cursor as a fraction of the client area. False when the game is not
+// in front.
+bool taken_cursor(float* x, float* y);
+
 }  // namespace u9r::glide
