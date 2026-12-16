@@ -313,6 +313,9 @@ Config load() {
   c.post_key = read_key(L"Post", L"ToggleKey", c.post_key, path);
   c.overlay = GetPrivateProfileIntW(L"Overlay", L"Visible", c.overlay, path) != 0;
   c.overlay_key = read_key(L"Overlay", L"ToggleKey", c.overlay_key, path);
+  c.quest_log_key = read_key(L"QuestLog", L"ToggleKey", c.quest_log_key, path);
+  c.quick_save_key = read_key(L"Game", L"QuickSaveKey", c.quick_save_key, path);
+  c.quick_load_key = read_key(L"Game", L"QuickLoadKey", c.quick_load_key, path);
   c.screenshot_key = read_key(L"Debug", L"ScreenshotKey", c.screenshot_key, path);
   c.frame_dump_key = read_key(L"Debug", L"FrameDumpKey", c.frame_dump_key, path);
   GetPrivateProfileStringW(L"Debug", L"MeshFastPathKey", L"0", buf, MAX_PATH, path);

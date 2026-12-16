@@ -6,6 +6,11 @@
       "generator": "Visual Studio 17 2022",
       "architecture": "Win32",
       "binaryDir": "${sourceDir}/build"
+    },
+    {
+      "name": "x86-vs2026",
+      "inherits": "x86",
+      "generator": "Visual Studio 18 2026"
     }
   ],
   "buildPresets": [

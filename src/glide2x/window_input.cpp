@@ -15,6 +15,8 @@
 #include "core/log.h"
 #include "glide2x/camera_patch.h"
 #include "glide2x/input_trace.h"
+#include "glide2x/quest_log.h"
+#include "glide2x/quick_save.h"
 #include "glide2x/strafe.h"
 
 namespace u9r::glide {
@@ -46,6 +48,10 @@ GetCursorPosFn g_get_cursor_pos = ::GetCursorPos;
 SetCursorPosFn g_set_cursor_pos = ::SetCursorPos;
 ClipCursorFn g_clip_cursor = ::ClipCursor;
 GetClientRectFn g_get_client_rect = ::GetClientRect;
+
+bool g_taken = false;
+POINT g_taken_pos{};  // Screen position the game sees while g_taken.
+RECT g_taken_clip{};  // Clip rectangle to put back.
 
 POINT client_origin() {
   POINT o{0, 0};
@@ -285,6 +291,7 @@ void install_smooth_look() {
 
 BOOL WINAPI ng_GetCursorPos(LPPOINT p) {
   BOOL ok = g_get_cursor_pos(p);
+  if (ok && p && g_taken) *p = g_taken_pos;
   if (!ok || !p || !g.hwnd) return ok;
   POINT o = client_origin();
   *p = real_client_to_game(p->x - o.x, p->y - o.y);
@@ -296,6 +303,10 @@ BOOL WINAPI ng_SetCursorPos(int x, int y) {
   POINT o = client_origin();
   const int sx = o.x + g.view.left + game_to_real(x, g.view.right - g.view.left, g.game_w);
   const int sy = o.y + g.view.top + game_to_real(y, g.view.bottom - g.view.top, g.game_h);
+  if (g_taken) {
+    g_taken_pos = {sx, sy};
+    return TRUE;
+  }
   if (g_smooth) {
     // A warp is not user motion: keep what the user moved since the last sample, then follow the
     // cursor from the warp target.
@@ -359,18 +370,29 @@ PeekMessageAFn g_belt_peek = ::PeekMessageA;
 
 BOOL WINAPI belt_GetMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max) {
   const BOOL got = g_get_message(msg, hwnd, min, max);
-  if (got > 0 && msg) belt_key(msg);
+  if (got > 0 && msg) {
+    quest_log::filter_message(msg);
+    belt_key(msg);
+  }
   return got;
 }
 
+// Return address of the PeekMessageA call in the game's message loop 0x5d6f70.
+constexpr uintptr_t kPumpReturn = 0x5d6fc0;
+
 BOOL WINAPI belt_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
   const BOOL got = g_belt_peek(msg, hwnd, min, max, remove);
-  if (got && msg) belt_key(msg);
+  if (!got && reinterpret_cast<uintptr_t>(_ReturnAddress()) == kPumpReturn) quick_save::on_idle();
+  if (got && msg) {
+    if (remove & PM_REMOVE) quest_log::filter_message(msg);
+    belt_key(msg);
+  }
   return got;
 }
 
 BOOL WINAPI ng_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
   BOOL got = g_peek_message(msg, hwnd, min, max, remove);
+  if (!got && reinterpret_cast<uintptr_t>(_ReturnAddress()) == kPumpReturn) quick_save::on_idle();
   if (g.hwnd) {
     static bool foreground = true;
     const bool now = GetForegroundWindow() == g.hwnd;
@@ -378,7 +400,10 @@ BOOL WINAPI ng_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remov
     if (foreground && !now) strafe::focus_lost();
     foreground = now;
   }
-  if (got && msg) belt_key(msg);
+  if (got && msg) {
+    if (remove & PM_REMOVE) quest_log::filter_message(msg);
+    belt_key(msg);
+  }
   if (!got || !msg || !g.hwnd || msg->hwnd != g.hwnd) return got;
   switch (msg->message) {
     case WM_MOUSEMOVE:
@@ -425,6 +450,7 @@ LPARAM cursor_lparam() {
 }
 
 void on_raw_input(HRAWINPUT handle) {
+  if (g_taken) return;
   RAWINPUT ri;
   UINT size = sizeof(ri);
   if (GetRawInputData(handle, RID_INPUT, &ri, &size, sizeof(RAWINPUTHEADER)) == UINT(-1)) return;
@@ -537,8 +563,9 @@ void patch_imports() {
       U9R_LOG("input: u9.exe does not import %s", name);
     }
   };
-  if (any_belt_key()) {
+  if (any_belt_key() || config().quest_log_key)
     patch("GetMessageA", reinterpret_cast<void*>(&belt_GetMessageA), g_get_message);
+  if (any_belt_key()) {
     U9R_LOG("input: belt slot keys %x %x %x %x %x %x %x %x %x %x %x %x", config().belt_keys[0], config().belt_keys[1],
             config().belt_keys[2], config().belt_keys[3], config().belt_keys[4], config().belt_keys[5],
             config().belt_keys[6], config().belt_keys[7], config().belt_keys[8], config().belt_keys[9],
@@ -559,10 +586,39 @@ void patch_imports() {
   patch("SetCursorPos", reinterpret_cast<void*>(&hook_SetCursorPos), g_set_cursor_pos);
   patch("ClipCursor", reinterpret_cast<void*>(&hook_ClipCursor), g_clip_cursor);
   patch("GetClientRect", reinterpret_cast<void*>(&hook_GetClientRect), g_get_client_rect);
-  if (any_belt_key()) patch("PeekMessageA", reinterpret_cast<void*>(&belt_PeekMessageA), g_belt_peek);
+  if (any_belt_key() || config().quest_log_key || config().quick_save_key || config().quick_load_key)
+    patch("PeekMessageA", reinterpret_cast<void*>(&belt_PeekMessageA), g_belt_peek);
 }
 
 }  // namespace
+
+void take_cursor(bool on) {
+  if (on == g_taken || !g.hwnd) return;
+  if (on) {
+    g_get_cursor_pos(&g_taken_pos);
+    ::GetClipCursor(&g_taken_clip);
+  } else if (GetForegroundWindow() == g.hwnd) {
+    ::ClipCursor(&g_taken_clip);
+    g_set_cursor_pos(g_taken_pos.x, g_taken_pos.y);
+  }
+  g_taken = on;
+  g_look_valid = false;  // The way back is not mouse look.
+}
+
+bool taken_cursor(float* x, float* y) {
+  RECT rc{};
+  POINT c{};
+  if (!g_taken || GetForegroundWindow() != g.hwnd || !::GetClientRect(g.hwnd, &rc) || rc.right <= 0 || rc.bottom <= 0)
+    return false;
+  const POINT o = client_origin();
+  // Again every frame: Windows drops the clip on a focus change.
+  const RECT window{o.x, o.y, o.x + rc.right, o.y + rc.bottom};
+  ::ClipCursor(&window);
+  if (!::GetCursorPos(&c)) return false;
+  *x = float(c.x - o.x) / float(rc.right);
+  *y = float(c.y - o.y) / float(rc.bottom);
+  return true;
+}
 
 void note_set_cursor_caller(uintptr_t caller) { g_set_cursor_caller = caller; }
 

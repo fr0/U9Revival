@@ -18,6 +18,8 @@
 #include "glide2x/d3d_account.h"
 #include "glide2x/frame_trace.h"
 #include "glide2x/pop_trace.h"
+#include "glide2x/quest_log.h"
+#include "glide2x/quick_save.h"
 #include "glide2x/shaders.h"
 #include "glide2x/window_input.h"
 
@@ -2127,6 +2129,13 @@ void Renderer::swap() {
   bool key = key_down_in_game(config().overlay_key);
   if (key && !overlay_key_down_) overlay_mode_ = (overlay_mode_ + 1) % 2;
   overlay_key_down_ = key;
+  {
+    D3D11_TEXTURE2D_DESC bd{};
+    Com<ID3D11Texture2D> bb;
+    if (SUCCEEDED(swapchain_->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) bb->GetDesc(&bd);
+    quick_save::frame();
+    if (quest_log::frame(device_.Get(), ctx_.Get(), bd.Width, bd.Height)) pipeline_bound_ = false;
+  }
   const bool overlay_on = overlay_mode_ != 0;
   // TracePops stamps the number of the frame just drawn (the one pop_trace rows carry).
   const int64_t stamp = pop_trace::enabled() ? int64_t(frame_index_) - 1 : -1;

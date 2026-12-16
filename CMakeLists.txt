@@ -49,6 +49,10 @@ target_link_libraries(u9r_core PUBLIC minhook)
 add_library(glide2x SHARED
   src/glide2x/dllmain.cpp
   src/glide2x/quest_trace.cpp
+  src/glide2x/game_text.cpp
+  src/glide2x/quest_data.cpp
+  src/glide2x/quest_log.cpp
+  src/glide2x/quick_save.cpp
   src/glide2x/music.cpp
   src/glide2x/proxy.cpp
   src/glide2x/glide_api.cpp
@@ -105,7 +109,7 @@ add_library(glide2x SHARED
   src/glide2x/camera_shake.cpp
   src/glide2x/glide2x.def
 )
-target_link_libraries(glide2x PRIVATE u9r_core d3d11 dxgi d3dcompiler winmm shlwapi)
+target_link_libraries(glide2x PRIVATE u9r_core imgui d3d11 dxgi d3dcompiler winmm shlwapi)
 
 # u9revival_boot.dll: imported by the launcher's u9_laa.exe so it loads at process start, before the
 # game reads its static data (glide2x.dll loads too late for that). Community patch 1.19h redirect only.

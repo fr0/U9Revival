@@ -293,6 +293,9 @@ struct Config {
   // Defaults use Shift (user 2026-11-30): Shift+Insert/Home/End/Scroll Lock/Pause are bound in
   // neither game keymap, while Ctrl+Insert/Home/End are the game's zoom_reset/camera_in/camera_out.
   int overlay_key = 0x12d;  // Shift+Insert
+  int quest_log_key = 0x124;  // [QuestLog] ToggleKey (Shift+Home): quest list and journal (quest_log.cpp); 0 = off.
+  int quick_save_key = 0x174;  // [Game] QuickSaveKey (Shift+F5; F1-F12 alone are the belt): quick_save.cpp; 0 = off.
+  int quick_load_key = 0x178;  // [Game] QuickLoadKey (Shift+F9); 0 = off.
   int screenshot_key = 0x191;  // [Debug] ScreenshotKey (Shift+Scroll Lock): full-monitor capture to u9r_shots.
   int frame_dump_key = 0;  // [Debug] FrameDumpKey: log every draw batch of the next frame (0x6D = keypad -); off.
   int frame_dump_frames = 1;  // Consecutive frames per F10 press.
