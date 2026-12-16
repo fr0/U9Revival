@@ -52,6 +52,7 @@ add_library(glide2x SHARED
   src/glide2x/game_text.cpp
   src/glide2x/quest_data.cpp
   src/glide2x/quest_log.cpp
+  src/glide2x/quick_save.cpp
   src/glide2x/music.cpp
   src/glide2x/proxy.cpp
   src/glide2x/glide_api.cpp

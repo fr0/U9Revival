@@ -16,6 +16,7 @@
 #include "glide2x/camera_patch.h"
 #include "glide2x/input_trace.h"
 #include "glide2x/quest_log.h"
+#include "glide2x/quick_save.h"
 #include "glide2x/strafe.h"
 
 namespace u9r::glide {
@@ -376,8 +377,12 @@ BOOL WINAPI belt_GetMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max) {
   return got;
 }
 
+// Return address of the PeekMessageA call in the game's message loop 0x5d6f70.
+constexpr uintptr_t kPumpReturn = 0x5d6fc0;
+
 BOOL WINAPI belt_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
   const BOOL got = g_belt_peek(msg, hwnd, min, max, remove);
+  if (!got && reinterpret_cast<uintptr_t>(_ReturnAddress()) == kPumpReturn) quick_save::on_idle();
   if (got && msg) {
     if (remove & PM_REMOVE) quest_log::filter_message(msg);
     belt_key(msg);
@@ -387,6 +392,7 @@ BOOL WINAPI belt_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT rem
 
 BOOL WINAPI ng_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
   BOOL got = g_peek_message(msg, hwnd, min, max, remove);
+  if (!got && reinterpret_cast<uintptr_t>(_ReturnAddress()) == kPumpReturn) quick_save::on_idle();
   if (g.hwnd) {
     static bool foreground = true;
     const bool now = GetForegroundWindow() == g.hwnd;
@@ -580,7 +586,7 @@ void patch_imports() {
   patch("SetCursorPos", reinterpret_cast<void*>(&hook_SetCursorPos), g_set_cursor_pos);
   patch("ClipCursor", reinterpret_cast<void*>(&hook_ClipCursor), g_clip_cursor);
   patch("GetClientRect", reinterpret_cast<void*>(&hook_GetClientRect), g_get_client_rect);
-  if (any_belt_key() || config().quest_log_key)
+  if (any_belt_key() || config().quest_log_key || config().quick_save_key || config().quick_load_key)
     patch("PeekMessageA", reinterpret_cast<void*>(&belt_PeekMessageA), g_belt_peek);
 }
 

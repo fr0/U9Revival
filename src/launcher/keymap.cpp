@@ -95,6 +95,10 @@ std::vector<Command> g_commands = {
      L"ToggleKey", 0x2d | E | kShift},
     {"u9r_questlog", nullptr, kRevival, "Quest log", "Quest list and journal on / off.", false, false, kHotkey, L"QuestLog",
      L"ToggleKey", 0x24 | E | kShift},
+    {"u9r_quicksave", nullptr, kRevival, "Quicksave", "Save to the oldest of 5 quicksave slots.", false, false, kHotkey, L"Game",
+     L"QuickSaveKey", 0x74 | kShift},
+    {"u9r_quickload", nullptr, kRevival, "Quickload", "Load the newest quicksave.", false, false, kHotkey, L"Game",
+     L"QuickLoadKey", 0x78 | kShift},
     {"u9r_screenshot", nullptr, kRevival, "Screenshot", "Picture of the screen in the u9r_shots folder.", false, false,
      kHotkey, L"Debug", L"ScreenshotKey", 0x91 | kShift},
     {"u9r_snapshot", nullptr, kRevival, "Memory snapshot", "Full memory snapshot for bug reports (large file).", false,
@@ -455,7 +459,11 @@ int slots(const Command& cmd) { return cmd.kind == kGame ? 2 : 1; }
 std::string blocked(const Command& cmd, int code) {
   const int key = code & (0xff | kExtended), vk = code & 0xff;
   if (vk == 0x1b || vk == 0x2c) return display(key) + " is reserved by the game.";
-  if (vk >= 0x70 && vk <= 0x7b) return display(key) + " is a belt slot key (fixed by the game).";
+  // Quicksave and quickload take their key before the belt lookup (strafe.cpp hk_keymap), so they may use Shift+F5 and the like.
+  // The other hotkeys are polled: the same press would still reach the belt slot.
+  const bool before_belt = (std::strcmp(cmd.id, "u9r_quicksave") == 0 || std::strcmp(cmd.id, "u9r_quickload") == 0) &&
+                           (code & (kShift | kCtrl | kAlt));
+  if (vk >= 0x70 && vk <= 0x7b && !before_belt) return display(key) + " is a belt slot key (fixed by the game).";
   for (const Command& o : g_commands) {
     if (&o == &cmd) continue;
     for (int k : bound_keys(o)) {

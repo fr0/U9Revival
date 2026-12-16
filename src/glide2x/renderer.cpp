@@ -19,6 +19,7 @@
 #include "glide2x/frame_trace.h"
 #include "glide2x/pop_trace.h"
 #include "glide2x/quest_log.h"
+#include "glide2x/quick_save.h"
 #include "glide2x/shaders.h"
 #include "glide2x/window_input.h"
 
@@ -2132,6 +2133,7 @@ void Renderer::swap() {
     D3D11_TEXTURE2D_DESC bd{};
     Com<ID3D11Texture2D> bb;
     if (SUCCEEDED(swapchain_->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) bb->GetDesc(&bd);
+    quick_save::frame();
     if (quest_log::frame(device_.Get(), ctx_.Get(), bd.Width, bd.Height)) pipeline_bound_ = false;
   }
   const bool overlay_on = overlay_mode_ != 0;
