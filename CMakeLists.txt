@@ -105,7 +105,7 @@ add_library(glide2x SHARED
   src/glide2x/camera_shake.cpp
   src/glide2x/glide2x.def
 )
-target_link_libraries(glide2x PRIVATE u9r_core d3d11 dxgi d3dcompiler winmm shlwapi)
+target_link_libraries(glide2x PRIVATE u9r_core imgui d3d11 dxgi d3dcompiler winmm shlwapi)
 
 # u9revival_boot.dll: imported by the launcher's u9_laa.exe so it loads at process start, before the
 # game reads its static data (glide2x.dll loads too late for that). Community patch 1.19h redirect only.
