@@ -248,10 +248,18 @@ bool in_list(const uint8_t* node) {
   return false;
 }
 
-uint8_t* find_node(int id) {
+uint8_t* next_of(const uint8_t* n) { return *reinterpret_cast<uint8_t* const*>(n + 4); }
+uint8_t* head() {
   auto* mgr = manager();
-  if (!mgr) return nullptr;
-  for (auto* p = *reinterpret_cast<uint8_t**>(mgr + 0x9c); p; p = *reinterpret_cast<uint8_t**>(p + 4))
+  return mgr ? *reinterpret_cast<uint8_t**>(mgr + 0x9c) : nullptr;
+}
+int priority(const uint8_t* n) { return *reinterpret_cast<const int*>(n + 0xc); }
+int track_of(const uint8_t* n) { return *reinterpret_cast<const int*>(n + 0x14); }
+uintptr_t& stream_of(uint8_t* n) { return *reinterpret_cast<uintptr_t*>(n + 0x10); }
+bool audible(uint8_t* n) { return stream_of(n) && n[0x28] && n[0x19]; }
+
+uint8_t* find_node(int id) {
+  for (auto* p = head(); p; p = next_of(p))
     if (*reinterpret_cast<int*>(p + 8) == id) return p;
   return nullptr;
 }
@@ -282,12 +290,36 @@ bool held_valid() {
   }
 }
 
-// The real stop of the held node (deletes it once its fade ends).
+// The way the fade pump frees a stream (0x536a06): its destructor, then operator delete.
+void free_stream(uint8_t* n) {
+  const uintptr_t s = stream_of(n);
+  if (!s) return;
+  reinterpret_cast<void(__fastcall*)(uintptr_t, void*)>(0x532880)(s, nullptr);
+  reinterpret_cast<void(__cdecl*)(uintptr_t)>(0x7108e0)(s);
+  stream_of(n) = 0;
+}
+
+// Removes a node without StopMusic, which would fade in the node below it whatever plays above. One
+// still heard fades out first, at the tail: StopMusic starts nothing when the next node is being deleted.
+void retire(uint8_t* n) {
+  uint8_t* list = manager() + 0x98;
+  const DWORD now = GetTickCount();
+  const int vol = stream_of(n) ? current_volume(n, now) : 0;
+  if (!vol) {
+    reinterpret_cast<void(__fastcall*)(void*, void*, void*, void*)>(0x5e0ee0)(list, nullptr, n, nullptr);
+    return;
+  }
+  if (n[0x19]) set_fade(n, 0, 500, now);
+  n[0x28] = 0;
+  n[0x29] = 1;
+  reinterpret_cast<void(__fastcall*)(void*, void*, void*)>(0x5e0ec0)(list, nullptr, n);
+}
+
 void release_held(const char* why) {
   if (g_held.node && held_valid()) {
     if (g_trace)
       U9R_LOG("music: t %lu area music hold: stop id %d track %d (%s)", GetTickCount(), g_held.id, g_held.track, why);
-    g_orig_stop(manager(), nullptr, g_held.id, 0);
+    retire(g_held.node);
   }
   g_held = {};
 }
@@ -313,15 +345,20 @@ bool is_area_id(int id) {
 // +0x29 = 0; when that fade ends the pump frees the stream, and the StopMusic that ends the stronger
 // music then builds a new one = the area track from its beginning. With +0x28 set again the pump keeps
 // an area node streaming at volume 0, and that StopMusic only fades it back in (it builds a stream
-// only for a next node without one), so the track continues.
+// only for a next node without one), so the track continues. Only the first area node, the one that
+// StopMusic fades in, is kept: the others go back to the original state (no stream), or each region
+// entered would leave one more stream running.
 void keep_area_streams(DWORD now) {
-  auto* mgr = manager();
-  if (!mgr) return;
-  for (auto* p = *reinterpret_cast<uint8_t**>(mgr + 0x9c); p; p = *reinterpret_cast<uint8_t**>(p + 4)) {
+  bool first = true;
+  for (auto* p = head(); p; p = next_of(p)) {
     const int id = *reinterpret_cast<int*>(p + 8);
-    if (p[0x28] || p[0x29] || !*reinterpret_cast<uintptr_t*>(p + 0x10) || !is_area_id(id)) continue;
-    p[0x28] = 1;
-    if (g_trace) U9R_LOG("music: t %lu area music hold: id %d kept streaming under a stronger request", now, id);
+    if (p[0x29] || !is_area_id(id)) continue;
+    const bool keep = first || p == g_held.node;
+    if (p != g_held.node) first = false;
+    if (!stream_of(p) || p[0x19] || bool(p[0x28]) == keep) continue;
+    p[0x28] = keep;
+    if (g_trace && keep)
+      U9R_LOG("music: t %lu area music hold: id %d kept streaming under a stronger request", now, id);
   }
 }
 
@@ -357,15 +394,15 @@ void poll_held() {
 
 // Area stop of the only node left (StopMusic would fade it out; with a next node it hands over or
 // starts that node's track, which stays original).
-bool hold_stop(int id, int fade) {
-  uint8_t* n = find_node(id);
-  if (!n || !*reinterpret_cast<uintptr_t*>(n + 0x10) || !n[0x28] || *reinterpret_cast<uint8_t**>(n + 4)) return false;
-  if (g_held.node && g_held.node != n) release_held("another area node held");
+bool hold_stop(uint8_t* n, int id, int fade) {
+  if (!stream_of(n) || !n[0x28]) return false;
+  for (auto* p = next_of(n); p; p = next_of(p))
+    if (!p[0x29]) return false;
   const DWORD now = GetTickCount();
   const Config& c = config();
   g_held.node = n;
   g_held.id = id;
-  g_held.track = *reinterpret_cast<int*>(n + 0x14);
+  g_held.track = track_of(n);
   g_held.fade = fade;
   g_held.silent = false;
   g_held.release = now + DWORD(c.area_music_hold_ms);
@@ -374,23 +411,56 @@ bool hold_stop(int id, int fade) {
   return true;
 }
 
+// Before StopMusic(id): it fades in the next node if that has a stream, even when the stopped node is
+// not the one heard. Covered nodes have none in the original game (the pump freed it), but the nodes
+// kept streaming here do, so two tracks played together (the house's music over the gypsy's reading).
+// Returns true when the stop is done.
+bool before_stop(int id, int fade, bool area) {
+  uint8_t* n = find_node(id);
+  if (!n || n[0x29]) return false;
+  // The Avatar is outside the held node's regions: it must not be what plays next.
+  if (area && g_held.node && g_held.node != n) release_held("another area was left");
+  const uint8_t* above = nullptr;
+  for (auto* p = head(); p && p != n && !above; p = next_of(p))
+    if (audible(p)) above = p;
+  if (above) {
+    if (!(area && priority(above) < priority(n) && hold_stop(n, id, fade))) retire(n);
+    return true;
+  }
+  if (area && hold_stop(n, id, fade)) return true;
+  // StopMusic hands the stream to a next node of the same track by overwriting that node's own.
+  uint8_t* next = next_of(n);
+  if (next && stream_of(n) && track_of(next) == track_of(n)) free_stream(next);
+  return false;
+}
+
+// Before PlayMusic under a stronger music: for a first node of the same priority with +0x28 set it
+// starts the new track at once and fades out everything else, the stronger music too. With +0x28 clear,
+// as the original game has it there, the request waits without a stream. The same track is left alone:
+// the new node takes the silent stream over.
+void before_play(int prio, int track) {
+  uint8_t* p = head();
+  if (!p || priority(p) >= prio) return;
+  while (p && priority(p) < prio) p = next_of(p);
+  if (p && stream_of(p) && !p[0x19] && track_of(p) != track) p[0x28] = 0;
+}
+
 bool resume_play(int id, int track, int fade) {
   if (!g_held.node || !held_valid() || g_held.track != track || !g_held.node[0x28]) return false;
   uint8_t* n = g_held.node;
   const DWORD now = GetTickCount();
-  // An active node above it: a stronger one (combat, lower priority value) covers it, stay silent and
-  // let its StopMusic fade this node in; another area track of the same priority would play together
-  // with it, so the original PlayMusic decides (new node on top, this one faded out).
+  // A stronger node above it (combat, lower priority value) covers it: stay silent and let its
+  // StopMusic fade this node in. One of the same priority (another area, a conversation) would play
+  // together with it or go before it, so the original PlayMusic decides (new node on top).
   bool covered = false;
-  const int prio = *reinterpret_cast<int*>(n + 0xc);
-  for (auto* p = *reinterpret_cast<uint8_t**>(manager() + 0x9c); p && p != n; p = *reinterpret_cast<uint8_t**>(p + 4)) {
-    // Silent nodes (end volume 0, kept streaming) do not count.
-    if (!p[0x28] || !p[0x19] || !*reinterpret_cast<uintptr_t*>(p + 0x10)) continue;
-    if (*reinterpret_cast<int*>(p + 0xc) >= prio) {
-      release_held("another area track is playing");
+  const int prio = priority(n);
+  for (auto* p = head(); p && p != n; p = next_of(p)) {
+    if (p[0x29]) continue;
+    if (priority(p) >= prio) {
+      release_held("another track of the same priority is listed");
       return false;
     }
-    covered = true;
+    covered |= audible(p);
   }
   *reinterpret_cast<int*>(n + 8) = id;
   if (!covered) set_fade(n, *reinterpret_cast<uint8_t*>(0x9900f0), fade, now);
@@ -419,8 +489,10 @@ int __fastcall play(void* mgr, void*, int id, int prio, int track, int fade) {
     log_context();
   }
   int rc = 0;
-  if (!(g_fix && area && mgr == manager() && *static_cast<char*>(mgr) && resume_play(id, track, fade)))
+  if (!(g_fix && area && mgr == manager() && *static_cast<char*>(mgr) && resume_play(id, track, fade))) {
+    if (g_fix && mgr == manager()) before_play(prio, track);
     rc = g_orig_play(mgr, nullptr, id, prio, track, fade);
+  }
   if (g_trace) log_nodes("after play");
   return rc;
 }
@@ -434,46 +506,96 @@ int __fastcall stop(void* mgr, void*, int id, int fade) {
     log_context();
   }
   int rc = 0;
-  if (!(g_fix && area && mgr == manager() && *static_cast<char*>(mgr) && hold_stop(id, fade)))
+  if (!(g_fix && mgr == manager() && *static_cast<char*>(mgr) && before_stop(id, fade, area)))
     rc = g_orig_stop(mgr, nullptr, id, fade);
   if (g_trace) log_nodes("after stop");
   return rc;
 }
 
-// 0x535500 thiscall(mgr, save) ret 4: rebuilds the node list from a save. A node saved while held
-// silent would stay at volume 0 for good: such a node (+0x28 set, end volume 0, a stream) is stopped.
+// 0x535360 thiscall(mgr, file) ret 4 writes every node with a "has a stream" byte, and the loader
+// 0x535500 starts each node that had one at full volume (new node: +0x19 = music volume, +0x28 = 1), so
+// a silent or held node would be heard after the load. They are written as the original game has them:
+// covered nodes without a stream, left regions and nodes being deleted not at all.
+using SaveFn = int(__fastcall*)(void* mgr, void*, void* file);
+SaveFn g_orig_save;
+int __fastcall save(void* mgr, void*, void* file) {
+  if (!g_fix || mgr != manager()) return g_orig_save(mgr, nullptr, file);
+  struct Saved {
+    uint8_t* node;
+    uintptr_t stream;
+    uint8_t active;
+    bool listed;
+  };
+  constexpr int kMax = 256;
+  static Saved nodes[kMax];
+  auto*& first = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(mgr) + 0x9c);
+  auto*& last = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(mgr) + 0xa0);
+  int n = 0;
+  for (auto* p = first; p; p = next_of(p)) {
+    if (n == kMax) return g_orig_save(mgr, nullptr, file);
+    nodes[n++] = {p, stream_of(p), p[0x28], !p[0x29] && p != g_held.node};
+  }
+  const auto link = [&](bool all) {
+    first = last = nullptr;
+    for (int i = 0; i < n; ++i) {
+      if (!all && !nodes[i].listed) continue;
+      *reinterpret_cast<uint8_t**>(nodes[i].node + 4) = nullptr;
+      (last ? *reinterpret_cast<uint8_t**>(last + 4) : first) = nodes[i].node;
+      last = nodes[i].node;
+    }
+  };
+  link(false);
+  for (int i = 0; i < n; ++i)
+    if (!audible(nodes[i].node)) {
+      stream_of(nodes[i].node) = 0;
+      nodes[i].node[0x28] = 0;
+    }
+  const int rc = g_orig_save(mgr, nullptr, file);
+  link(true);
+  for (int i = 0; i < n; ++i) {
+    stream_of(nodes[i].node) = nodes[i].stream;
+    nodes[i].node[0x28] = nodes[i].active;
+  }
+  return rc;
+}
+
+// 0x535500 thiscall(mgr, save) ret 4: rebuilds the node list from a save. Saves of earlier versions hold
+// silent nodes as playing ones: only the first with a stream is the music heard when saving.
 using LoadFn = int(__fastcall*)(void* mgr, void*, void* save);
 LoadFn g_orig_load;
 int __fastcall load(void* mgr, void*, void* save) {
   g_held = {};
   const int rc = g_orig_load(mgr, nullptr, save);
-  if (g_fix) {
-    __try {
-      auto* m = manager();
-      for (auto* p = m ? *reinterpret_cast<uint8_t**>(m + 0x9c) : nullptr; p; p = *reinterpret_cast<uint8_t**>(p + 4))
-        if (p[0x28] && !p[0x19] && *reinterpret_cast<uintptr_t*>(p + 0x10)) {
-          g_held.node = p;
-          g_held.id = *reinterpret_cast<int*>(p + 8);
-          g_held.track = *reinterpret_cast<int*>(p + 0x14);
-          g_held.silent = true;
-          g_held.forget = GetTickCount();
-          break;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-      g_held = {};
+  if (g_fix && mgr == manager()) {
+    bool heard = false;
+    for (uint8_t *p = head(), *next; p; p = next) {
+      next = next_of(p);
+      if (!stream_of(p)) continue;
+      if (heard) {
+        free_stream(p);
+        retire(p);
+      }
+      heard = true;
     }
   }
   return rc;
 }
 
-// 0x53a4c0 thiscall(mgr, percent, save) ret 8 (SetMusicVolume) sets every active node to the new
-// volume, which would make a silent held node audible: it is stopped instead.
+// 0x53a4c0 thiscall(mgr, percent, save) ret 8 (SetMusicVolume) sets every node with +0x28 set to the new
+// volume and the others to 0: the silent ones kept streaming must count as the others.
 using VolumeFn = int(__fastcall*)(void* mgr, void*, int percent, int save);
 VolumeFn g_orig_volume;
 int __fastcall volume(void* mgr, void*, int percent, int save) {
-  const bool silent = g_held.node && g_held.silent;
+  uint8_t* silent[64];
+  int n = 0;
+  if (g_fix && mgr == manager())
+    for (auto* p = head(); p && n < int(std::size(silent)); p = next_of(p))
+      if (stream_of(p) && p[0x28] && !p[0x19]) {
+        p[0x28] = 0;
+        silent[n++] = p;
+      }
   const int rc = g_orig_volume(mgr, nullptr, percent, save);
-  if (silent) release_held("music volume changed");
+  while (n) silent[--n][0x28] = 1;
   return rc;
 }
 
@@ -593,9 +715,11 @@ void install() {
     const bool ok_load = hook::install(0x535500, k_load, &load, &g_orig_load, "music load 0x535500 (area music hold)");
     const bool ok_volume =
         hook::install(0x53a4c0, k_volume, &volume, &g_orig_volume, "SetMusicVolume 0x53a4c0 (area music hold)");
-    // Holding needs all five: without the poll a held node is never released, without load/volume a
-    // silent node could stay silent or turn audible.
-    if (!(ok_play && ok_stop && ok_poll && ok_load && ok_volume)) {
+    static const uint8_t k_save[] = {0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x20};
+    const bool ok_save = hook::install(0x535360, k_save, &save, &g_orig_save, "music save 0x535360 (area music hold)");
+    // Holding needs all six: without the poll a held node is never released, without save/load/volume a
+    // silent node could turn audible.
+    if (!(ok_play && ok_stop && ok_poll && ok_load && ok_volume && ok_save)) {
       g_fix = false;
       U9R_LOG("area music hold: off (a hook failed)");
     } else {
