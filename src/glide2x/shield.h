@@ -18,4 +18,7 @@ bool on_key(uint32_t vk, uint32_t keys);
 void frame();
 void focus_lost();  // The release may never arrive.
 
+// A save was loaded: item handles from before it are no longer valid.
+void forget_items();
+
 }  // namespace u9r::shield

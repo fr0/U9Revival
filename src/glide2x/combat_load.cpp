@@ -7,6 +7,7 @@
 
 #include "core/hook.h"
 #include "core/log.h"
+#include "glide2x/shield.h"
 
 // A spawned combatant is always reset (vtable +0xe4, 0x4f2d84), but the combat load 0x4f5af0 resets only
 // classes whose vtable +0xe8 returns true; goblins, bandits, skeletons, mages and most other humanoids return
@@ -56,6 +57,7 @@ void reset_grunt(uint8_t* c, Counts& n) {
 }
 
 int __fastcall load(void* combat, void*, void* file) {
+  shield::forget_items();
   const int rc = g_orig_load(combat, nullptr, file);
   if (!rc) return rc;
   Counts n;

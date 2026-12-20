@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <initializer_list>
 
 #include "core/config.h"
 #include "core/hook.h"
@@ -252,7 +253,114 @@ int __fastcall defend(void* self, void* edx, uintptr_t a, uintptr_t b, uintptr_t
   return rc;
 }
 
+// [Game] ReequipShield. The equip routine 0x4ba080 (humanoid vtable +0x170, thiscall(item handle*, out handle*,
+// out handle*) ret 0xc; its callers put the items it takes off where they go) takes the shield off (0x4ba2e7) for
+// a weapon of class 2, 3 or 4 (two-handed, staff, bow): a later one-handed weapon leaves the hand free but the
+// shield where it went. The shield taken off is kept here (a handle holds a reference) and given to the same
+// routine after the next switch to a one-handed weapon, the way equipping it by hand does (class 5 path).
+using EquipFn = uint8_t(__fastcall*)(uint8_t* self, void*, int* item, int* out_a, int* out_b);
+EquipFn g_orig_equip;
+int g_kept_shield = 0;
+constexpr int kShieldEquipSlot = 6;  // Record +0x70 + 6 x 4 (0x5b6140(5) +8).
+
+using Release = void(__fastcall*)(int*, void*, int);
+void release(int& handle) {
+  if (handle) reinterpret_cast<Release>(0x4c3b90)(&handle, nullptr, handle);
+  handle = 0;
+}
+
+// The item in the shield slot, with a reference of its own (0x4f04c0 thiscall(record, slot, handle*) ret 8).
+int worn_shield(uint8_t* self) {
+  int handle = 0;
+  reinterpret_cast<void(__fastcall*)(void*, void*, int, int*)>(0x4f04c0)(*reinterpret_cast<void**>(self + 0xc), nullptr,
+                                                                       kShieldEquipSlot, &handle);
+  return handle;
+}
+
+bool is_shield(int handle) {
+  const auto* entries = *reinterpret_cast<uint8_t* const*>(0x8515d0);
+  const auto* item = handle > 0 ? *reinterpret_cast<uint8_t* const*>(entries + handle * 12 + 8) : nullptr;
+  int stats[7] = {};
+  return item && reinterpret_cast<uint8_t(__fastcall*)(int, int*)>(0x5b6170)(*reinterpret_cast<const uint16_t*>(item + 0xa), stats) &&
+         stats[1] == 5;
+}
+
+uint8_t* object_of(int handle) {
+  const auto* entries = *reinterpret_cast<uint8_t* const*>(0x8515d0);
+  return handle > 0 ? *reinterpret_cast<uint8_t* const*>(entries + handle * 12 + 8) : nullptr;
+}
+
+int handle_of(uint8_t* object) {
+  int handle = 0;
+  if (object) handle = reinterpret_cast<int(__fastcall*)(int*, void*, uint8_t*)>(0x4c3910)(&handle, nullptr, object);
+  return handle;
+}
+
+// The belt drops on the ground what the equip routine took off (user 2026-12-20: shield on the ground with room
+// in the backpack; after a second switch it could not be seen at all). Into the Avatar's inventory instead, the way
+// his +0x1d8 stores a weapon in combat (0x4169e7: 0x4bfb30 contained test, 0x4c0640 move), and out of the handles
+// the caller acts on. Returns the shield's handle after the move.
+int stow(uint8_t* self, int shield, int* out_a, int* out_b) {
+  uint8_t* item = object_of(shield);
+  int avatar = handle_of(reinterpret_cast<uint8_t*(__fastcall*)(void*)>(0x4f1d90)(*reinterpret_cast<void**>(self + 0xc)));
+  uint8_t* body = object_of(avatar);
+  int moved = 0;
+  if (item && body) {
+    using Contains = uint8_t(__fastcall*)(uint8_t*, void*, uint8_t*);
+    using Move = uint8_t*(__fastcall*)(uint8_t*, void*, uint8_t*, int*, int);
+    if (reinterpret_cast<Contains>(0x4bfb30)(body, nullptr, item)) {
+      moved = handle_of(item);
+    } else {
+      int place = 0;
+      moved = handle_of(reinterpret_cast<Move>(0x4c0640)(body, nullptr, item, &place, 1));
+    }
+  }
+  release(avatar);
+  if (moved) {
+    for (int* out : {out_a, out_b})
+      if (*out && object_of(*out) == item) release(*out);
+  }
+  U9R_LOG("shield: put in the backpack: %s", moved ? "done" : "failed, the game drops it");
+  return moved;
+}
+
+uint8_t __fastcall equip(uint8_t* self, void*, int* item, int* out_a, int* out_b) {
+  if (!config().reequip_shield || !is_avatar(self)) return g_orig_equip(self, nullptr, item, out_a, out_b);
+  int before = worn_shield(self);
+  const uint8_t rc = g_orig_equip(self, nullptr, item, out_a, out_b);
+  int after = worn_shield(self);
+  const int weapon_class = *reinterpret_cast<const int*>(*reinterpret_cast<uint8_t**>(self + 0xc) + 0xa8);
+  if (after) {
+    release(g_kept_shield);  // Worn again (by hand or by us): nothing to do later.
+  } else if (before && weapon_class >= 2 && weapon_class <= 4) {
+    release(g_kept_shield);
+    g_kept_shield = stow(self, before, out_a, out_b);
+    if (!g_kept_shield) g_kept_shield = before, before = 0;
+    U9R_LOG("shield: taken off for a weapon of class %d, kept to wear again", weapon_class);
+  } else if (g_kept_shield && weapon_class == 1) {
+    if (is_shield(g_kept_shield)) {
+      int shield = g_kept_shield, taken_a = 0, taken_b = 0;
+      g_kept_shield = 0;
+      const uint8_t ok = g_orig_equip(self, nullptr, &shield, &taken_a, &taken_b);
+      int now = worn_shield(self);
+      U9R_LOG("shield: worn again with the one-handed weapon: %s%s", ok && now ? "done" : "failed",
+              taken_a || taken_b ? " (something else was taken off)" : "");
+      release(now);
+      release(shield);
+      release(taken_a);
+      release(taken_b);
+    } else {
+      release(g_kept_shield);
+    }
+  }
+  release(before);
+  release(after);
+  return rc;
+}
+
 }  // namespace
+
+void forget_items() { g_kept_shield = 0; }
 
 void filter_message(MSG* msg) {
   if (!config().right_click_block) return;
@@ -292,6 +400,10 @@ void focus_lost() {
 
 void install() {
   const Config& c = config();
+  if (c.reequip_shield) {
+    static const uint8_t k_equip[] = {0x6a, 0xff, 0x68, 0x30, 0xc2, 0x72, 0x00, 0x64, 0xa1, 0x00, 0x00, 0x00, 0x00};
+    hook::install(0x4ba080, k_equip, &equip, &g_orig_equip, "equip weapon or shield (0x4ba080)");
+  }
   if (!c.parry_window_ms && !c.block_bonus && !c.block_absorb) return;
   static const uint8_t k_melee[] = {0x6a, 0xff, 0x68, 0xd8, 0xc0, 0x72, 0x00, 0x64};
   static const uint8_t k_missile[] = {0x6a, 0xff, 0x68, 0xf8, 0xc0, 0x72, 0x00, 0x64};

@@ -348,6 +348,7 @@ struct Config {
   int parry_window_ms = 300;  // [Game] ParryWindowMs: hits this soon after raising the shield are always blocked; 0 = off.
   int respawn_chance = 100;  // [World] RespawnChance: percent of the original chance of the monster generators (respawn.cpp).
   bool damage_numbers = true;  // [Overlay] DamageNumbers: damage dealt and taken by the Avatar (damage_numbers.cpp).
+  bool reequip_shield = true;  // [Game] ReequipShield: a shield taken off for a bow or two-handed weapon comes back (shield.cpp).
   int block_bonus = 0;   // [Game] BlockBonus: percent points added to the number of the Avatar's shield (shield.cpp).
   bool block_absorb = true;  // [Game] BlockAbsorb: that number is the share of the damage taken, not the chance to stop it all.
   int area_music_resume_s = 120;  // [Game] AreaMusicResumeSeconds: re-entering resumes instead of restarting.
