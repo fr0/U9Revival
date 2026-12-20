@@ -54,7 +54,7 @@ bool g_dirty = true;
 
 int g_open = 0;  // 0 / 1, read by pause_test.
 bool g_key_down = false;
-int g_tab = 0;  // 0 quests, 1 journal
+int g_tab = 0;  // 0 quests, 1 journal, 2 character
 int g_selected = -1;  // Index into quests().
 bool g_scroll_to_selected = false, g_scroll_top = false, g_journal_end = false;
 unsigned g_buttons = 0;  // Mouse buttons pressed on the log: their releases are ours too, even after it closed.
@@ -269,6 +269,63 @@ void move_selection(int by) {
   g_scroll_to_selected = g_scroll_top = true;
 }
 
+// Avatar record [0x98f31c]: attribute levels 0..3 at +0x28 / +0x2c / +0x30 (raised by 0x4f40a0 / 0x4f40f0 /
+// 0x4f4120, which also add 30 max health per strength level and 10 max mana per intelligence level), health
+// +0x34 / +0x36, mana +0x3a / +0x3c, weapon training levels 0..3 at +0x124 + class x 4 (fists, one-handed,
+// two-handed, staff, ranged; the debug start 0x554791..0x5548aa clamps them to 3).
+void character() {
+  const auto* r = *reinterpret_cast<const uint8_t* const*>(0x98f31c);
+  if (!r) return;
+  const auto u16 = [r](int o) { return int(*reinterpret_cast<const uint16_t*>(r + o)); };
+  const auto level = [r](int o) { return std::clamp(*reinterpret_cast<const int*>(r + o), 0, 3); };
+  const float col = ImGui::GetFontSize() * 9.0f;
+  const auto row = [col](const char* name, const char* value) {
+    ImGui::TextUnformatted(name);
+    ImGui::SameLine(col);
+    ImGui::TextUnformatted(value);
+  };
+  char v[48];
+  // Three circles, filled up to the level, then the game's own word for it (its stats page strings at
+  // 0x7932xx: "Weak" .. "Heroic", "Novice" .. "Master").
+  using Words = const char* const[4];
+  static Words kStrength = {"Weak", "Strong", "Powerful", "Heroic"};
+  static Words kDexterity = {"Clumsy", "Nimble", "Proficient", "Adept"};
+  static Words kIntelligence = {"Dim", "Smart", "Brilliant", "Genius"};
+  static Words kSkill = {"Novice", "Apprentice", "Journeyman", "Master"};
+  const auto levels = [col](const char* name, int n, Words& words) {
+    ImGui::TextUnformatted(name);
+    ImGui::SameLine(col);
+    const float size = ImGui::GetTextLineHeight(), radius = size * 0.28f, step = size * 0.85f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImU32 gold = IM_COL32(242, 204, 115, 255), rim = IM_COL32(140, 110, 56, 255);
+    for (int i = 0; i < 3; ++i) {
+      const ImVec2 c(at.x + radius + i * step, at.y + size * 0.5f);
+      if (i < n) draw->AddCircleFilled(c, radius, gold, 24);
+      else draw->AddCircle(c, radius, rim, 24, size * 0.07f);
+    }
+    ImGui::Dummy(ImVec2(2 * step + 2 * radius, size));
+    ImGui::SameLine(0.0f, size * 0.6f);
+    ImGui::TextUnformatted(words[n]);
+  };
+  ImGui::PushFont(g_title);
+  ImGui::TextUnformatted("Attributes");
+  ImGui::PopFont();
+  levels("Strength", level(0x28), kStrength);
+  levels("Dexterity", level(0x2c), kDexterity);
+  levels("Intelligence", level(0x30), kIntelligence);
+  snprintf(v, sizeof v, "%d / %d", u16(0x34), u16(0x36));
+  row("Health", v);
+  snprintf(v, sizeof v, "%d / %d", u16(0x3a), u16(0x3c));
+  row("Mana", v);
+  ImGui::Spacing();
+  ImGui::PushFont(g_title);
+  ImGui::TextUnformatted("Weapon training");
+  ImGui::PopFont();
+  static const char* const kClasses[] = {"Fists", "One-handed", "Two-handed", "Staff", "Ranged"};
+  for (int c = 0; c < 5; ++c) levels(kClasses[c], level(0x124 + c * 4), kSkill);
+}
+
 void show_tab(int tab) {
   if (g_tab == tab) return;
   g_tab = tab;
@@ -278,9 +335,9 @@ void show_tab(int tab) {
 void on_key(int vk) {
   switch (vk) {
     case VK_ESCAPE: set_open(false); return;
-    case VK_LEFT:
+    case VK_LEFT: show_tab((g_tab + 2) % 3); return;
     case VK_RIGHT:
-    case VK_TAB: show_tab(g_tab ^ 1); return;
+    case VK_TAB: show_tab((g_tab + 1) % 3); return;
     case VK_UP:
     case VK_DOWN: {
       const int by = vk == VK_UP ? -1 : 1;
@@ -473,6 +530,8 @@ void panel(float w, float h) {
   if (text_button("Quests", g_tab == 0)) show_tab(0);
   ImGui::SameLine(0.0f, ImGui::GetFontSize() * 1.2f);
   if (text_button("Journal", g_tab == 1)) show_tab(1);
+  ImGui::SameLine(0.0f, ImGui::GetFontSize() * 1.2f);
+  if (text_button("Character", g_tab == 2)) show_tab(2);
   ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ImGui::CalcTextSize("Close").x);
   if (text_button("Close", false)) close = true;
   ImGui::PopFont();
@@ -485,12 +544,14 @@ void panel(float w, float h) {
     ImGui::EndChild();
     ImGui::SameLine(0.0f, ImGui::GetFontSize() * 1.4f);
   }
-  ImGui::BeginChild(g_tab == 0 ? "detail" : "journal", ImVec2(0, -footer));
+  ImGui::BeginChild(g_tab == 0 ? "detail" : g_tab == 1 ? "journal" : "character", ImVec2(0, -footer));
   apply_scroll();
   if (g_tab == 0) {
     if (g_scroll_top) ImGui::SetScrollY(0.0f);
     quest_detail();
     if (g_selected >= 0) g_updated[g_selected] = false;
+  } else if (g_tab == 2) {
+    character();
   } else {
     journal();
     if (g_journal_end) ImGui::SetScrollHereY(1.0f);  // Newest entry first in view.
@@ -500,7 +561,8 @@ void panel(float w, float h) {
   ImGui::EndChild();
   ImGui::Separator();
   ImGui::TextDisabled("%s", g_tab == 0 ? "Click or Up / Down: choose quest    Wheel or Page Up / Down: scroll    Right click or Esc: close"
-                                       : "Wheel or Up / Down: scroll    Left / Right: quests    Right click or Esc: close");
+                     : g_tab == 1 ? "Wheel or Up / Down: scroll    Left / Right: other tabs    Right click or Esc: close"
+                                  : "Left / Right: other tabs    Right click or Esc: close");
   ImGui::End();
   if (close) set_open(false);
 }
