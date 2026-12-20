@@ -107,6 +107,7 @@ add_library(glide2x SHARED
   src/glide2x/pop_trace.cpp
   src/glide2x/follow_trace.cpp
   src/glide2x/camera_shake.cpp
+  src/glide2x/combat_load.cpp
   src/glide2x/glide2x.def
 )
 target_link_libraries(glide2x PRIVATE u9r_core imgui d3d11 dxgi d3dcompiler winmm shlwapi)
