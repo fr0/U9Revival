@@ -95,6 +95,7 @@ add_library(glide2x SHARED
   src/glide2x/bind_ritual.cpp
   src/glide2x/shader_cache.cpp
   src/glide2x/respawn.cpp
+  src/glide2x/rest_trace.cpp
   src/glide2x/shield.cpp
   src/glide2x/space_trace.cpp
   src/glide2x/interior_view.cpp
