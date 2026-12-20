@@ -275,6 +275,7 @@ Config load() {
   c.bind_ritual_range_fix = GetPrivateProfileIntW(L"Game", L"BindRitualRangeFix", c.bind_ritual_range_fix, path) != 0;
   c.area_music_hold_ms = std::clamp(int(GetPrivateProfileIntW(L"Game", L"AreaMusicHoldMs", c.area_music_hold_ms, path)), 0, 60000);
   c.parry_window_ms = std::clamp(int(GetPrivateProfileIntW(L"Game", L"ParryWindowMs", c.parry_window_ms, path)), 0, 2000);
+  c.respawn_chance = std::clamp(int(GetPrivateProfileIntW(L"World", L"RespawnChance", c.respawn_chance, path)), 0, 1000);
   c.damage_numbers = GetPrivateProfileIntW(L"Overlay", L"DamageNumbers", c.damage_numbers, path) != 0;
   c.block_absorb = GetPrivateProfileIntW(L"Game", L"BlockAbsorb", c.block_absorb, path) != 0;
   c.block_bonus = std::clamp(int(GetPrivateProfileIntW(L"Game", L"BlockBonus", c.block_bonus, path)), 0, 100);

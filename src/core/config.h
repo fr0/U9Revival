@@ -346,6 +346,7 @@ struct Config {
   bool bind_ritual_range_fix = true;
   int area_music_hold_ms = 45000;  // [Game] AreaMusicHoldMs: area music lingers after the last region (music.cpp).
   int parry_window_ms = 300;  // [Game] ParryWindowMs: hits this soon after raising the shield are always blocked; 0 = off.
+  int respawn_chance = 100;  // [World] RespawnChance: percent of the original chance of the monster generators (respawn.cpp).
   bool damage_numbers = true;  // [Overlay] DamageNumbers: damage dealt and taken by the Avatar (damage_numbers.cpp).
   int block_bonus = 0;   // [Game] BlockBonus: percent points added to the number of the Avatar's shield (shield.cpp).
   bool block_absorb = true;  // [Game] BlockAbsorb: that number is the share of the damage taken, not the chance to stop it all.

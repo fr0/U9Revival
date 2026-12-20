@@ -23,6 +23,7 @@
 #include "glide2x/object_fade.h"
 #include "glide2x/journal_live.h"
 #include "glide2x/sound_pump.h"
+#include "glide2x/respawn.h"
 #include "glide2x/shield.h"
 #include "glide2x/mesh_path.h"
 #include "glide2x/camera_shake.h"
@@ -83,6 +84,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
       u9r::camera_shake::install();
       u9r::combat_load::install();
       u9r::shield::install();
+      u9r::respawn::install();
       u9r::damage_numbers::install();
       u9r::strafe::install();
       u9r::quest_log::install();
