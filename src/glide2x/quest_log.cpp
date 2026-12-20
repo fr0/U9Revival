@@ -16,6 +16,7 @@
 #include "core/hook.h"
 #include "core/hotkey.h"
 #include "core/log.h"
+#include "glide2x/damage_numbers.h"
 #include "glide2x/game_text.h"
 #include "glide2x/quest_data.h"
 #include "glide2x/window_input.h"
@@ -602,7 +603,8 @@ bool frame(ID3D11Device* device, ID3D11DeviceContext* ctx, UINT screen_w, UINT s
   }
   if (g_open) update_sound();
   if (!g_message.empty() && GetTickCount() - g_message_start > g_message_ms) g_message.clear();
-  if ((!g_open && g_message.empty()) || !screen_w || !screen_h || !prepare(device, ctx, screen_h)) return false;
+  const bool damage = !g_open && damage_numbers::active();
+  if ((!g_open && g_message.empty() && !damage) || !screen_w || !screen_h || !prepare(device, ctx, screen_h)) return false;
   if (g_open && GetTickCount() - g_diary_checked > kDiaryPollMs) {
     g_diary_checked = GetTickCount();
     load_diary();
@@ -622,6 +624,7 @@ bool frame(ID3D11Device* device, ID3D11DeviceContext* ctx, UINT screen_w, UINT s
   ImGui_ImplDX11_NewFrame();
   ImGui::NewFrame();
   ImGui::PushFont(g_body);
+  if (damage) damage_numbers::draw(g_title, float(screen_w), float(screen_h));
   if (g_open) panel(float(screen_w), float(screen_h));
   if (!g_message.empty()) message(float(screen_w), float(screen_h));
   ImGui::PopFont();
