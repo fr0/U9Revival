@@ -256,6 +256,7 @@ uint8_t* head() {
 int priority(const uint8_t* n) { return *reinterpret_cast<const int*>(n + 0xc); }
 int track_of(const uint8_t* n) { return *reinterpret_cast<const int*>(n + 0x14); }
 uintptr_t& stream_of(uint8_t* n) { return *reinterpret_cast<uintptr_t*>(n + 0x10); }
+DWORD& tick_of(uint8_t* n) { return *reinterpret_cast<DWORD*>(n + 0x24); }
 bool audible(uint8_t* n) { return stream_of(n) && n[0x28] && n[0x19]; }
 
 uint8_t* find_node(int id) {
@@ -512,10 +513,29 @@ int __fastcall stop(void* mgr, void*, int id, int fade) {
   return rc;
 }
 
+// The fade pump sets the volume of every node whose fade is not over (+0x24 <= +0x20) without checking
+// its stream (0x536b68, null read at 0x5338a3).
+void end_streamless_fades() {
+  for (auto* p = head(); p; p = next_of(p)) {
+    const DWORD end = *reinterpret_cast<const DWORD*>(p + 0x20);
+    if (!stream_of(p) && tick_of(p) <= end) tick_of(p) = end + 1;
+  }
+}
+
+// 0x536970 thiscall(mgr), once per frame and at the end of the music load. Saves made by an earlier build
+// during a fade hold such a node, and the load itself runs the pump, so it is repaired here.
+using PumpFn = int(__fastcall*)(void* mgr);
+PumpFn g_orig_pump;
+int __fastcall pump(void* mgr) {
+  if (mgr == manager()) end_streamless_fades();
+  return g_orig_pump(mgr);
+}
+
 // 0x535360 thiscall(mgr, file) ret 4 writes every node with a "has a stream" byte, and the loader
 // 0x535500 starts each node that had one at full volume (new node: +0x19 = music volume, +0x28 = 1), so
 // a silent or held node would be heard after the load. They are written as the original game has them:
-// covered nodes without a stream, left regions and nodes being deleted not at all.
+// covered nodes without a stream, left regions and nodes being deleted not at all. A node written without a
+// stream must have its fade over (+0x24 > +0x20), see end_streamless_fades.
 using SaveFn = int(__fastcall*)(void* mgr, void*, void* file);
 SaveFn g_orig_save;
 int __fastcall save(void* mgr, void*, void* file) {
@@ -523,6 +543,7 @@ int __fastcall save(void* mgr, void*, void* file) {
   struct Saved {
     uint8_t* node;
     uintptr_t stream;
+    DWORD tick;
     uint8_t active;
     bool listed;
   };
@@ -533,7 +554,7 @@ int __fastcall save(void* mgr, void*, void* file) {
   int n = 0;
   for (auto* p = first; p; p = next_of(p)) {
     if (n == kMax) return g_orig_save(mgr, nullptr, file);
-    nodes[n++] = {p, stream_of(p), p[0x28], !p[0x29] && p != g_held.node};
+    nodes[n++] = {p, stream_of(p), tick_of(p), p[0x28], !p[0x29] && p != g_held.node};
   }
   const auto link = [&](bool all) {
     first = last = nullptr;
@@ -550,10 +571,12 @@ int __fastcall save(void* mgr, void*, void* file) {
       stream_of(nodes[i].node) = 0;
       nodes[i].node[0x28] = 0;
     }
+  end_streamless_fades();
   const int rc = g_orig_save(mgr, nullptr, file);
   link(true);
   for (int i = 0; i < n; ++i) {
     stream_of(nodes[i].node) = nodes[i].stream;
+    tick_of(nodes[i].node) = nodes[i].tick;
     nodes[i].node[0x28] = nodes[i].active;
   }
   return rc;
@@ -717,9 +740,11 @@ void install() {
         hook::install(0x53a4c0, k_volume, &volume, &g_orig_volume, "SetMusicVolume 0x53a4c0 (area music hold)");
     static const uint8_t k_save[] = {0x83, 0xec, 0x0c, 0x53, 0x55, 0x56, 0x57, 0x8b, 0x7c, 0x24, 0x20};
     const bool ok_save = hook::install(0x535360, k_save, &save, &g_orig_save, "music save 0x535360 (area music hold)");
-    // Holding needs all six: without the poll a held node is never released, without save/load/volume a
-    // silent node could turn audible.
-    if (!(ok_play && ok_stop && ok_poll && ok_load && ok_volume && ok_save)) {
+    static const uint8_t k_pump[] = {0x81, 0xec, 0x1c, 0x02, 0x00, 0x00, 0x53, 0x55, 0x56};
+    const bool ok_pump = hook::install(0x536970, k_pump, &pump, &g_orig_pump, "music fade pump 0x536970 (area music hold)");
+    // Holding needs all seven: without the poll a held node is never released, without save/load/volume a
+    // silent node could turn audible, without the pump a save of an earlier build could crash.
+    if (!(ok_play && ok_stop && ok_poll && ok_load && ok_volume && ok_save && ok_pump)) {
       g_fix = false;
       U9R_LOG("area music hold: off (a hook failed)");
     } else {
