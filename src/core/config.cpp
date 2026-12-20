@@ -274,6 +274,9 @@ Config load() {
   c.npc_placement_fix = GetPrivateProfileIntW(L"Game", L"NpcPlacementFix", c.npc_placement_fix, path) != 0;
   c.bind_ritual_range_fix = GetPrivateProfileIntW(L"Game", L"BindRitualRangeFix", c.bind_ritual_range_fix, path) != 0;
   c.area_music_hold_ms = std::clamp(int(GetPrivateProfileIntW(L"Game", L"AreaMusicHoldMs", c.area_music_hold_ms, path)), 0, 60000);
+  c.parry_window_ms = std::clamp(int(GetPrivateProfileIntW(L"Game", L"ParryWindowMs", c.parry_window_ms, path)), 0, 2000);
+  c.block_absorb = GetPrivateProfileIntW(L"Game", L"BlockAbsorb", c.block_absorb, path) != 0;
+  c.block_bonus = std::clamp(int(GetPrivateProfileIntW(L"Game", L"BlockBonus", c.block_bonus, path)), 0, 100);
   c.area_music_resume_s = std::clamp(int(GetPrivateProfileIntW(L"Game", L"AreaMusicResumeSeconds", c.area_music_resume_s, path)), 0, 600);
   c.collision_debug_rise = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"CollisionDebugRise", c.collision_debug_rise, path), 0, 100000);
   c.trace_actor_height = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"TraceActorHeight", c.trace_actor_height, path), 0, 100000);
@@ -335,6 +338,7 @@ Config load() {
 
   c.virtual_cursor = GetPrivateProfileIntW(L"Input", L"VirtualCursor", c.virtual_cursor, path) != 0;
   c.smooth_mouse_look = GetPrivateProfileIntW(L"Input", L"SmoothMouseLook", c.smooth_mouse_look, path) != 0;
+  c.right_click_block = GetPrivateProfileIntW(L"Input", L"RightClickBlock", c.right_click_block, path) != 0;
   c.diagonal_movement = GetPrivateProfileIntW(L"Input", L"DiagonalMovement", c.diagonal_movement, path) != 0;
   for (int i = 0; i < 12; ++i) {
     wchar_t name[16];

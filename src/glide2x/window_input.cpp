@@ -17,6 +17,7 @@
 #include "glide2x/input_trace.h"
 #include "glide2x/quest_log.h"
 #include "glide2x/quick_save.h"
+#include "glide2x/shield.h"
 #include "glide2x/strafe.h"
 
 namespace u9r::glide {
@@ -372,6 +373,7 @@ BOOL WINAPI belt_GetMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max) {
   const BOOL got = g_get_message(msg, hwnd, min, max);
   if (got > 0 && msg) {
     quest_log::filter_message(msg);
+    shield::filter_message(msg);
     belt_key(msg);
   }
   return got;
@@ -384,7 +386,10 @@ BOOL WINAPI belt_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT rem
   const BOOL got = g_belt_peek(msg, hwnd, min, max, remove);
   if (!got && reinterpret_cast<uintptr_t>(_ReturnAddress()) == kPumpReturn) quick_save::on_idle();
   if (got && msg) {
-    if (remove & PM_REMOVE) quest_log::filter_message(msg);
+    if (remove & PM_REMOVE) {
+      quest_log::filter_message(msg);
+      shield::filter_message(msg);
+    }
     belt_key(msg);
   }
   return got;
@@ -397,11 +402,17 @@ BOOL WINAPI ng_PeekMessageA(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remov
     static bool foreground = true;
     const bool now = GetForegroundWindow() == g.hwnd;
     if (!now) g_look_valid = false;
-    if (foreground && !now) strafe::focus_lost();
+    if (foreground && !now) {
+      strafe::focus_lost();
+      shield::focus_lost();
+    }
     foreground = now;
   }
   if (got && msg) {
-    if (remove & PM_REMOVE) quest_log::filter_message(msg);
+    if (remove & PM_REMOVE) {
+      quest_log::filter_message(msg);
+      shield::filter_message(msg);
+    }
     belt_key(msg);
   }
   if (!got || !msg || !g.hwnd || msg->hwnd != g.hwnd) return got;
@@ -563,7 +574,7 @@ void patch_imports() {
       U9R_LOG("input: u9.exe does not import %s", name);
     }
   };
-  if (any_belt_key() || config().quest_log_key)
+  if (any_belt_key() || config().quest_log_key || config().right_click_block)
     patch("GetMessageA", reinterpret_cast<void*>(&belt_GetMessageA), g_get_message);
   if (any_belt_key()) {
     U9R_LOG("input: belt slot keys %x %x %x %x %x %x %x %x %x %x %x %x", config().belt_keys[0], config().belt_keys[1],
@@ -586,7 +597,8 @@ void patch_imports() {
   patch("SetCursorPos", reinterpret_cast<void*>(&hook_SetCursorPos), g_set_cursor_pos);
   patch("ClipCursor", reinterpret_cast<void*>(&hook_ClipCursor), g_clip_cursor);
   patch("GetClientRect", reinterpret_cast<void*>(&hook_GetClientRect), g_get_client_rect);
-  if (any_belt_key() || config().quest_log_key || config().quick_save_key || config().quick_load_key)
+  if (any_belt_key() || config().quest_log_key || config().quick_save_key || config().quick_load_key ||
+      config().right_click_block)
     patch("PeekMessageA", reinterpret_cast<void*>(&belt_PeekMessageA), g_belt_peek);
 }
 

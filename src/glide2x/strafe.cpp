@@ -1,5 +1,6 @@
 #include "glide2x/strafe.h"
 #include "glide2x/quick_save.h"
+#include "glide2x/shield.h"
 
 #include <windows.h>
 
@@ -221,6 +222,7 @@ int __fastcall hk_keymap(void* self, void* edx, const uint32_t* ev) {
   if (config().trace_input)
     glide::input_trace_note("kmap vk %02x keys %x bound %d", ev[3], ev[5],
                             ev[0] == 0x20000 ? int(bound(binding_key(ev[3] & 0xff, ev[5]))) : -1);
+  if (ev[0] == 0x20000 && shield::on_key(ev[3], ev[5])) return 1;
   if (ev[0] == 0x20000 && quick_save::on_key(binding_key(ev[3], ev[5]), (ev[5] & kKeyDown) && !(ev[5] & kKeyRepeat)))
     return 1;
   if (!config().diagonal_movement || ev[0] != 0x20000) return g_orig_keymap(self, edx, ev);
@@ -351,7 +353,8 @@ void install() {
     static const uint8_t k_key_event[] = {0x6a, 0xff, 0x68, 0xa0, 0xae, 0x72, 0x00};
     hook::install(0x49a6a0, k_key_event, &hk_key_event, &g_orig_key_event, "keyboard event trace (0x49a6a0)");
   }
-  if (config().trace_input || config().diagonal_movement || config().quick_save_key || config().quick_load_key) {
+  if (config().trace_input || config().diagonal_movement || config().quick_save_key || config().quick_load_key ||
+      config().right_click_block) {
     static const uint8_t k_keymap[] = {0x83, 0xec, 0x20, 0x53, 0x55, 0x56};
     hook::install(0x4d3430, k_keymap, &hk_keymap, &g_orig_keymap, "keymap dispatch (0x4d3430)");
   }

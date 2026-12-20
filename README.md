@@ -86,6 +86,7 @@ More on the [website](https://fabiano-gelain.github.io/U9Revival/#visuals).
   the first launch.
 - **Precise frame timing** and smooth mouse look.
 - **Diagonal movement:** forward and sidestep together, which the original did not allow.
+- **Shield parry:** a hit that lands just after you raise the shield is always stopped, and holding it up takes part of the damage (all of it with the kite shield).
 - **The whole widescreen works:** the cursor, the backpack and other panels across the full width; books
   close from clicks in the side bars.
 - **Key remapping:** 24 main commands, an extra key per belt slot and conflict checks, in the launcher;

@@ -319,6 +319,7 @@ struct Config {
   bool smooth_mouse_look = true;
   // [Input] DiagonalMovement: forward/backward and sidestep keys held together move diagonally.
   bool diagonal_movement = true;
+  bool right_click_block = true;  // [Input] RightClickBlock: the right button raises the shield in combat mode (shield.cpp).
   // [Input] BeltKey1..12: extra key for each HUD belt slot (key code below, no modifiers), turned into
   // F1..F12 before the game reads it (window_input.cpp); 0 = only the F key.
   int belt_keys[12] = {};
@@ -344,6 +345,9 @@ struct Config {
   // [Game] BindRitualRangeFix: no spell-binding ritual from an area activation or with the Avatar away (bind_ritual.cpp).
   bool bind_ritual_range_fix = true;
   int area_music_hold_ms = 45000;  // [Game] AreaMusicHoldMs: area music lingers after the last region (music.cpp).
+  int parry_window_ms = 300;  // [Game] ParryWindowMs: hits this soon after raising the shield are always blocked; 0 = off.
+  int block_bonus = 0;   // [Game] BlockBonus: percent points added to the number of the Avatar's shield (shield.cpp).
+  bool block_absorb = true;  // [Game] BlockAbsorb: that number is the share of the damage taken, not the chance to stop it all.
   int area_music_resume_s = 120;  // [Game] AreaMusicResumeSeconds: re-entering resumes instead of restarting.
   int collision_debug_rise = 0;  // [Debug] CollisionDebugRise: first NPC rising >= N units becomes the collision debug actor.
   int trace_actor_height = 0;  // [Debug] TraceActorHeight: minimum NPC rise (world units) to log (actor_height.cpp); 0 = off.
