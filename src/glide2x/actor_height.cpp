@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <string>
 
 #include "core/config.h"
 #include "core/hook.h"
@@ -83,6 +84,15 @@ constexpr uint32_t kLinesPerCaller = 12;
 std::map<int32_t, int> g_last_z;  // Entry id -> height after its last placement through the hook.
 uint32_t g_untracked = 0, g_untracked_logged = 0;
 DWORD g_next_summary = 0;
+bool g_trace_avatar = false;  // [Debug] TraceAvatarMove.
+uint8_t* g_avatar_move = nullptr;
+DWORD g_avatar_next = 0;
+uint32_t g_avatar_commits = 0;
+std::string g_avatar_last;
+int32_t g_avatar_prev[3] = {};
+DWORD g_avatar_pressed_since = 0;
+bool g_dumped_moving = false, g_dumped_stuck = false;
+const void* g_dumped_for = nullptr;
 
 bool entry(int32_t id, int32_t& type, const void*& object) {
   const auto* table = *reinterpret_cast<const uint8_t* const*>(0x8515d0);
@@ -154,6 +164,7 @@ int __fastcall place(int32_t* handle, void* edx, void* pos, void* orient, int ch
 }
 
 void __fastcall commit(uint8_t* movement, void* edx, void* pos) {
+  if (g_trace_avatar && movement == g_avatar_move) ++g_avatar_commits;
   g_moves[*reinterpret_cast<const int32_t*>(movement + 0xfc)] = {movement, GetTickCount()};
   uint8_t* const saved = g_move;
   g_move = movement;
@@ -254,6 +265,93 @@ void pick_debug_actor() {
           *reinterpret_cast<const uint32_t*>(best + 0xdc), g_collis_path);
 }
 
+// [Debug] TraceAvatarMove (user 2026-12-21: after a fight the Avatar turns but cannot walk, also after a reload):
+// makes the Avatar the engine's collision debug actor (every step result in u9r_collis.log tells a collision refusal
+// from no step at all) and logs his combat state (combatant +0x220, combat mode +0x24f, strike +0x38), record flags
+// +0x48, movement mode / direction / flags and whether moves are committed, each time any of them changes.
+// Raw bytes of the Avatar's movement object (0x700), combatant (0x300) and record (0x13c), appended to
+// u9r_avatar_dump.txt once while he walks and once while forward is held without moving, per movement object
+// (a load makes a new one), to diff offline.
+void dump_avatar(const char* why) {
+  char path[MAX_PATH];
+  GetModuleFileNameA(nullptr, path, MAX_PATH);
+  if (char* slash = std::strrchr(path, '\\')) std::strcpy(slash + 1, "u9r_avatar_dump.txt");
+  FILE* f = std::fopen(path, "a");
+  if (!f) return;
+  const auto block = [f](const char* name, const void* p, size_t size) {
+    std::fprintf(f, "%s %p\n", name, p);
+    if (!p) return;
+    __try {
+      for (size_t i = 0; i < size; i += 4) {
+        if (i % 32 == 0) std::fprintf(f, "%s%04zx:", i ? "\n" : "", i);
+        std::fprintf(f, " %08x", *reinterpret_cast<const uint32_t*>(static_cast<const uint8_t*>(p) + i));
+      }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+      std::fprintf(f, " (unreadable)");
+    }
+    std::fprintf(f, "\n");
+  };
+  const auto* combat = *reinterpret_cast<uint8_t* const* const*>(0x98f324);
+  std::fprintf(f, "=== %s at tick %lu\n", why, GetTickCount());
+  block("movement", g_avatar_move, 0x700);
+  block("combatant", combat ? combat[0] : nullptr, 0x300);
+  block("record", *reinterpret_cast<const uint8_t* const*>(0x98f31c), 0x13c);
+  std::fclose(f);
+  U9R_LOG("avatar move: dumped (%s) to %s", why, path);
+}
+
+void trace_avatar() {
+  const DWORD now = GetTickCount();
+  if (now < g_avatar_next) return;
+  g_avatar_next = now + 250;
+  const auto* objects = *reinterpret_cast<const uint32_t* const*>(0x98f320);
+  if (!objects || !objects[1]) return;
+  g_avatar_move = nullptr;
+  for (const auto& [id, m] : g_moves) {
+    int32_t type;
+    const void* object;
+    if (entry(id, type, object) && uintptr_t(object) == objects[1]) g_avatar_move = m.first;
+  }
+  if (g_avatar_move && *kDebugActor != *reinterpret_cast<const int32_t*>(g_avatar_move + 0x100)) {
+    *kDebugActor = *reinterpret_cast<const int32_t*>(g_avatar_move + 0x100);
+    U9R_LOG("avatar move: collision debug actor = %d (movement +0x100), log %s", *kDebugActor, g_collis_path);
+  }
+  char s[320];
+  int n = 0;
+  const auto* combat = *reinterpret_cast<uint8_t* const* const*>(0x98f324);
+  const auto* record = *reinterpret_cast<const uint8_t* const*>(0x98f31c);
+  if (combat && combat[0])
+    n += snprintf(s + n, sizeof s - n, "combat state %d mode %d strike %d; ", *reinterpret_cast<const int*>(combat[0] + 0x220),
+                  combat[0][0x24f], *reinterpret_cast<const int*>(combat[0] + 0x38));
+  else
+    n += snprintf(s + n, sizeof s - n, "no combatant; ");
+  if (record) n += snprintf(s + n, sizeof s - n, "record flags %08x; ", *reinterpret_cast<const uint32_t*>(record + 0x48));
+  if (g_avatar_move) {
+    const int mode = *reinterpret_cast<const int16_t*>(g_avatar_move + 0x144), dir = *reinterpret_cast<const int16_t*>(g_avatar_move + 0x148);
+    n += snprintf(s + n, sizeof s - n, "movement mode %s dir %s flags %08x; ", mode >= 0 && mode < 9 ? kModes[mode] : "?",
+                  dir >= 0 && dir < 13 ? kDirs[dir] : "?", *reinterpret_cast<const uint32_t*>(g_avatar_move + 0xdc));
+  } else {
+    n += snprintf(s + n, sizeof s - n, "no movement object seen; ");
+  }
+  snprintf(s + n, sizeof s - n, "%s", g_avatar_commits ? "moves committed" : "no moves committed");
+  int32_t here[3] = {};
+  read_pos(reinterpret_cast<const void*>(uintptr_t(objects[1])), here);
+  if (g_avatar_move != g_dumped_for) g_dumped_for = g_avatar_move, g_dumped_moving = g_dumped_stuck = false;
+  const bool pressed = g_avatar_move && *reinterpret_cast<const int16_t*>(g_avatar_move + 0x148) == 1;
+  const bool moved = (g_avatar_prev[0] || g_avatar_prev[1]) && (here[0] != g_avatar_prev[0] || here[1] != g_avatar_prev[1]);
+  if (!pressed) g_avatar_pressed_since = 0;
+  else if (!g_avatar_pressed_since) g_avatar_pressed_since = now;
+  if (pressed && moved && !g_dumped_moving) g_dumped_moving = true, dump_avatar("walking");
+  if (pressed && !moved && now - g_avatar_pressed_since >= 1500 && !g_dumped_stuck) g_dumped_stuck = true, dump_avatar("forward held, not moving");
+  std::memcpy(g_avatar_prev, here, sizeof here);
+  g_avatar_commits = 0;
+  if (g_avatar_last == s) return;
+  g_avatar_last = s;
+  int32_t p[3] = {};
+  read_pos(reinterpret_cast<const void*>(uintptr_t(objects[1])), p);
+  U9R_LOG("avatar move: %s (at %d,%d,%d)", s, p[0], p[1], p[2]);
+}
+
 // NPCs already placed through the hook whose height rose since without it. Objects are looked up in
 // the entry table each time: the actor records' object pointers can be stale (polling them read freed
 // memory in 0x4be730).
@@ -279,7 +377,8 @@ void install() {
   g_min_rise = config().trace_actor_height;
   g_debug_key = config().collision_debug_key;
   g_debug_rise = config().collision_debug_rise;
-  if (g_min_rise <= 0 && !g_debug_key && !g_debug_rise) return;
+  g_trace_avatar = config().trace_avatar_move;
+  if (g_min_rise <= 0 && !g_debug_key && !g_debug_rise && !g_trace_avatar) return;
   if (g_min_rise <= 0) g_min_rise = 1 << 30;  // Hooks for the debug key only; no rise is that large.
   static const uint8_t k_place[] = {0x83, 0xec, 0x1c, 0x8b, 0x15, 0xd0, 0x15, 0x85, 0x00};
   static const uint8_t k_place_keep[] = {0x8b, 0x44, 0x24, 0x08, 0x83, 0xec, 0x10};
@@ -292,12 +391,12 @@ void install() {
     g_min_rise = 0;
     return;
   }
-  if (g_debug_key || g_debug_rise) {
+  if (g_debug_key || g_debug_rise || g_trace_avatar) {
     GetModuleFileNameA(nullptr, g_collis_path, MAX_PATH);
     if (char* slash = std::strrchr(g_collis_path, '\\')) std::strcpy(slash + 1, "u9r_collis.log");
     next_create = reinterpret_cast<decltype(&CreateFileA)>(
         patch_iat(GetModuleHandleW(nullptr), "kernel32.dll", "CreateFileA", reinterpret_cast<void*>(&hk_create)));
-    if (!next_create) g_debug_key = g_debug_rise = 0;
+    if (!next_create) g_debug_key = g_debug_rise = 0, g_trace_avatar = false;
   }
   U9R_LOG("actor height: tracing NPC rises >= %d units, collision debug key %#x", g_min_rise, g_debug_key);
 }
@@ -310,6 +409,7 @@ void frame() {
     g_key_was_down = down;
   }
   poll();
+  if (g_trace_avatar) trace_avatar();
   const DWORD now = GetTickCount();
   if (now < g_next_summary) return;
   g_next_summary = now + 30000;
