@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <cstdint>
 #include <initializer_list>
 
@@ -56,6 +57,32 @@ void reset_grunt(uint8_t* c, Counts& n) {
   at<uint32_t>(c, 0x278) = at<uint32_t>(c, 0x14);
 }
 
+// Movement speed (0x583450, movement vtable +0x1b4): speed +0x1d4 = step length +0x1bc / step time +0x1c0, then
+// step time = length / speed. Once the speed is 0 the time becomes +inf and stays there (length / inf = 0 again),
+// the actor turns but never takes a step, and the save keeps it (user 2026-12-21: Avatar stuck after a fight,
+// u9game19: +0x1c0 = inf, +0x1d4 = 0; walking: 0.146 / 219). The mode setter 0x582da1 restarts from the mode's
+// step +0x1dc / +0x1e0 and calls +0x1b4; the same is done here. The combatant's +0x14 is its movement object.
+// Only at load: during play the game passes through this state on its own all the time (13318 Avatar repairs in
+// one session) and fixing it every frame stopped jumps and the Ambrosia flying boots (user 2026-12-21).
+bool repair_speed(uint8_t* m, const char* who) {
+  if (!m) return false;
+  __try {
+    const auto* vtable = at<void**>(m, 0);
+    if (!vtable || reinterpret_cast<uintptr_t>(vtable[0x1b4 / 4]) != 0x583450) return false;
+    const float time = at<float>(m, 0x1c0), speed = at<float>(m, 0x1d4);
+    if (std::isfinite(time) && time > 0.0f && std::isfinite(speed)) return false;
+    if (!(std::isfinite(at<float>(m, 0x1e0)) && at<float>(m, 0x1e0) > 0.0f && at<float>(m, 0x1dc) > 0.0f)) return false;
+    at<float>(m, 0x1bc) = at<float>(m, 0x1dc);
+    at<float>(m, 0x1c0) = at<float>(m, 0x1e0);
+    reinterpret_cast<void(__fastcall*)(uint8_t*)>(0x583450)(m);
+    U9R_LOG("movement speed: %s had step time %g and speed %g; restarted at step %g / %g s, speed now %g", who, time,
+            speed, at<float>(m, 0x1bc), at<float>(m, 0x1c0), at<float>(m, 0x1d4));
+    return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    return false;
+  }
+}
+
 int __fastcall load(void* combat, void*, void* file) {
   shield::forget_items();
   const int rc = g_orig_load(combat, nullptr, file);
@@ -65,6 +92,7 @@ int __fastcall load(void* combat, void*, void* file) {
     ++n.total;
     reset_target_test(c, n);
     if (at<uint32_t>(c, 0) == kGoblinGrunt) reset_grunt(c, n);
+    repair_speed(at<uint8_t*>(c, 0x14), at<int>(c, 0x20) == 0 ? "the Avatar" : "a creature");
   }
   U9R_LOG("combat load: %d creatures; %d would have ignored targets, the longest for %d frames; %d of %d goblin "
           "grunts would have been stuck (all reset)",

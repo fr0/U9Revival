@@ -21,6 +21,7 @@
 #include "glide2x/quest_log.h"
 #include "glide2x/quick_save.h"
 #include "glide2x/rest_trace.h"
+#include "glide2x/combat_load.h"
 #include "glide2x/shield.h"
 #include "glide2x/shaders.h"
 #include "glide2x/window_input.h"
