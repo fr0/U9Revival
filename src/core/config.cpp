@@ -289,6 +289,7 @@ Config load() {
   c.memory_log_s = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"MemoryLog", c.memory_log_s, path), 0, 3600);
   c.trace_cursor = GetPrivateProfileIntW(L"Debug", L"TraceCursor", c.trace_cursor, path) != 0;
   c.trace_rest = GetPrivateProfileIntW(L"Debug", L"TraceRest", c.trace_rest, path) != 0;
+  c.trace_hits = GetPrivateProfileIntW(L"Debug", L"TraceHits", c.trace_hits, path) != 0;
   c.trace_quest = GetPrivateProfileIntW(L"Debug", L"TraceQuest", c.trace_quest, path) != 0;
   c.trace_music = GetPrivateProfileIntW(L"Debug", L"TraceMusic", c.trace_music, path) != 0;
   c.trace_journal = GetPrivateProfileIntW(L"Debug", L"TraceJournal", c.trace_journal, path) != 0;

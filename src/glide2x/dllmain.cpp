@@ -32,6 +32,7 @@
 #include "glide2x/damage_numbers.h"
 #include "glide2x/quest_log.h"
 #include "glide2x/quest_trace.h"
+#include "glide2x/hit_trace.h"
 #include "glide2x/music.h"
 #include "glide2x/strafe.h"
 #include "glide2x/follow_trace.h"
@@ -91,6 +92,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
       u9r::strafe::install();
       u9r::quest_log::install();
       u9r::quest_trace::install();
+      u9r::hit_trace::install();
       u9r::music::install();
       u9r::world_probe::install();
       u9r::frame_trace::install();

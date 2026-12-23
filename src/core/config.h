@@ -360,6 +360,7 @@ struct Config {
   int memory_log_s = 60;  // [Debug] MemoryLog: seconds between memory lines (memory_log.cpp); 0 = off.
   bool trace_cursor = false;  // [Debug] TraceCursor: free cursor, input mode and UI x range changes (camera_patch.cpp).
   bool trace_rest = false;  // [Debug] TraceRest: bed rest, heals of the Avatar, game time speed (rest_trace.cpp).
+  bool trace_hits = false;  // [Debug] TraceHits: projectile hits on puzzle targets and their trigger scripts (hit_trace.cpp).
   bool trace_quest = false;  // [Debug] TraceQuest: Spirituality mantra prompt chain (quest_trace.cpp).
   bool trace_music = false;  // [Debug] TraceMusic: music requests, node list and combat music state (music.cpp).
   bool trace_journal = false;  // [Debug] TraceJournal: modal gump open/close, mouse and key events it gets (camera_patch.cpp).
