@@ -277,6 +277,7 @@ Config load() {
   c.parry_window_ms = std::clamp(int(GetPrivateProfileIntW(L"Game", L"ParryWindowMs", c.parry_window_ms, path)), 0, 2000);
   c.respawn_chance = std::clamp(int(GetPrivateProfileIntW(L"World", L"RespawnChance", c.respawn_chance, path)), 0, 1000);
   c.damage_numbers = GetPrivateProfileIntW(L"Overlay", L"DamageNumbers", c.damage_numbers, path) != 0;
+  c.orb_target_fix = GetPrivateProfileIntW(L"Game", L"OrbTargetFix", c.orb_target_fix, path) != 0;
   c.reequip_shield = GetPrivateProfileIntW(L"Game", L"ReequipShield", c.reequip_shield, path) != 0;
   c.block_absorb = GetPrivateProfileIntW(L"Game", L"BlockAbsorb", c.block_absorb, path) != 0;
   c.block_bonus = std::clamp(int(GetPrivateProfileIntW(L"Game", L"BlockBonus", c.block_bonus, path)), 0, 100);

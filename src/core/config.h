@@ -349,6 +349,7 @@ struct Config {
   int block_bonus = 0;   // [Game] BlockBonus: percent points added to the number of the Avatar's shield (shield.cpp).
   int respawn_chance = 100;  // [World] RespawnChance: percent of the original chance of the monster generators (respawn.cpp).
   bool damage_numbers = true;  // [Overlay] DamageNumbers: damage dealt and taken by the Avatar (damage_numbers.cpp).
+  bool orb_target_fix = true;  // [Game] OrbTargetFix: Deceit face block hit by the statue orb at high frame rates (orb_target.cpp).
   bool reequip_shield = true;  // [Game] ReequipShield: a shield taken off for a bow or two-handed weapon comes back (shield.cpp).
   bool block_absorb = true;  // [Game] BlockAbsorb: that number is the share of the damage taken, not the chance to stop it all.
   int area_music_resume_s = 120;  // [Game] AreaMusicResumeSeconds: re-entering resumes instead of restarting.
