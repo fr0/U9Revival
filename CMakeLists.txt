@@ -94,6 +94,7 @@ add_library(glide2x SHARED
   src/glide2x/night_lights.cpp
   src/glide2x/actor_height.cpp
   src/glide2x/npc_placement.cpp
+  src/glide2x/sail_guard.cpp
   src/glide2x/bind_ritual.cpp
   src/glide2x/shader_cache.cpp
   src/glide2x/respawn.cpp

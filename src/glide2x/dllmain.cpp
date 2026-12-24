@@ -18,6 +18,7 @@
 #include "glide2x/memory_log.h"
 #include "glide2x/night_lights.h"
 #include "glide2x/npc_placement.h"
+#include "glide2x/sail_guard.h"
 #include "glide2x/bind_ritual.h"
 #include "glide2x/cell_cache.h"
 #include "glide2x/object_fade.h"
@@ -62,6 +63,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
       }
       u9r::actor_height::install();
       u9r::npc_placement::install();
+      u9r::sail_guard::install();
       u9r::bind_ritual::install();
       u9r::camera::install();
       u9r::draw_distance::install();

@@ -342,6 +342,7 @@ struct Config {
   int collision_debug_key = 0;  // [Debug] CollisionDebugKey: engine collision log for the NPC nearest the Avatar (actor_height.cpp).
   // [Game] NpcPlacementFix: NPC moves to a destination accept ground only up to their walking step above it (npc_placement.cpp).
   bool npc_placement_fix = true;
+  bool sail_crash_guard = true;
   // [Game] BindRitualRangeFix: no spell-binding ritual from an area activation or with the Avatar away (bind_ritual.cpp).
   bool bind_ritual_range_fix = true;
   int area_music_hold_ms = 45000;  // [Game] AreaMusicHoldMs: area music lingers after the last region (music.cpp).

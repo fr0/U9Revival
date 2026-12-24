@@ -1,0 +1,7 @@
+U9 Revival change to this copy of the 1.19H patch (2026-12-24)
+
+static/activity.flx: the Trinsic arrive/dock steps of Raven (actor 9) and the ship (actor 185) pointed to
+markers 0x9DADE-0x9DAE1, which exist in no map file (not in this nonfixed.9 nor the original). Sailing to
+Trinsic left Raven and the ship at the previous dock and crashed the game on arrival. They now point to the
+original Trinsic markers 0x9D6F6 (ship arrive), 0x9D6F7 (Raven arrive), 0x9D6F8 (ship dock), 0x9D6F9 (Raven
+leave), as in the unpatched activity.flx. Nothing else changed.
