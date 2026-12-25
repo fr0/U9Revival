@@ -343,6 +343,7 @@ struct Config {
   // [Game] NpcPlacementFix: NPC moves to a destination accept ground only up to their walking step above it (npc_placement.cpp).
   bool npc_placement_fix = true;
   bool sail_crash_guard = true;
+  bool prisoner_fix = true;  // [Game] PrisonerFix: Bane (Destard) is placed on open floor instead of inside a rock.
   // [Game] BindRitualRangeFix: no spell-binding ritual from an area activation or with the Avatar away (bind_ritual.cpp).
   bool bind_ritual_range_fix = true;
   int area_music_hold_ms = 45000;  // [Game] AreaMusicHoldMs: area music lingers after the last region (music.cpp).

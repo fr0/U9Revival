@@ -272,6 +272,7 @@ Config load() {
   c.dump_key = read_key(L"Debug", L"DumpKey", c.dump_key, path);
   c.collision_debug_key = GetPrivateProfileIntW(L"Debug", L"CollisionDebugKey", c.collision_debug_key, path) & 0x7ff;
   c.npc_placement_fix = GetPrivateProfileIntW(L"Game", L"NpcPlacementFix", c.npc_placement_fix, path) != 0;
+  c.prisoner_fix = GetPrivateProfileIntW(L"Game", L"PrisonerFix", c.prisoner_fix ? 1 : 0, path) != 0;
   c.sail_crash_guard = GetPrivateProfileIntW(L"Game", L"SailCrashGuard", c.sail_crash_guard, path) != 0;
   c.bind_ritual_range_fix = GetPrivateProfileIntW(L"Game", L"BindRitualRangeFix", c.bind_ritual_range_fix, path) != 0;
   c.area_music_hold_ms = std::clamp(int(GetPrivateProfileIntW(L"Game", L"AreaMusicHoldMs", c.area_music_hold_ms, path)), 0, 60000);

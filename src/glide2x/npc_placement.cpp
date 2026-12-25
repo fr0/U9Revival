@@ -103,7 +103,31 @@ void __fastcall set_activity(void* mgr, void* edx, int npc, int activity) {
   if (npc == g_trace && g_traced < 3000) log_record("after set activity", npc);
 }
 
-int __fastcall move_to(uint8_t* m, void* edx, void* pos, int a, int b) {
+// Original-game bug: Bane, the prisoner in Destard (npc 249, map 47), stands inside a rock slab that has
+// no actor collision, at 9789,7693 (NPC.FLX) and at 9789,7773 where his rat-kill conversation places
+// him; he is drawn there but hidden (also with the stock renderer). Placements around that spot go to
+// the open floor in front of his chain post (position taken from the user standing there).
+constexpr int kPrisoner = 249;
+constexpr float kPrisonerFrom[2] = {9789.0f, 7733.0f}, kPrisonerTo[3] = {9658.0f, 7670.0f, 2146.0f};
+bool g_prisoner = false;
+
+void* relocate(const uint8_t* m, void* pos, float* buf) {
+  if (!g_prisoner || !pos || npc_of(m) != kPrisoner) return pos;
+  const auto* recs = *reinterpret_cast<const uint8_t* const*>(0x98f31c);
+  if (!recs || *reinterpret_cast<const int16_t*>(recs + kPrisoner * 0x13c + 0x58) != 47) return pos;
+  const float* p = static_cast<const float*>(pos);
+  const float dx = p[0] - kPrisonerFrom[0], dy = p[1] - kPrisonerFrom[1];
+  if (dx * dx + dy * dy > 160.0f * 160.0f) return pos;
+  buf[0] = kPrisonerTo[0];
+  buf[1] = kPrisonerTo[1];
+  buf[2] = kPrisonerTo[2];
+  U9R_LOG("npc placement: prisoner npc %d moved from %.0f %.0f %.0f to the open floor", kPrisoner, p[0], p[1], p[2]);
+  return buf;
+}
+
+int __fastcall move_to(uint8_t* m, void* edx, void* pos_in, int a, int b) {
+  float buf[3];
+  void* pos = relocate(m, pos_in, buf);
   const bool traced = g_trace && npc_of(m) == g_trace && g_traced < 3000;
   if (traced) {
     const float* p = static_cast<const float*>(pos);
@@ -198,11 +222,12 @@ void install() {
   g_fix = config().npc_placement_fix;
   // Also installed for the TraceActorHeight landing log when the fix is off.
   g_trace = config().trace_npc;
-  if (!g_fix && !g_trace && config().trace_actor_height <= 0) return;
+  if (!g_fix && !g_trace && !config().prisoner_fix && config().trace_actor_height <= 0) return;
   static const uint8_t k_step[] = {0x83, 0xec, 0x40, 0x53, 0x8b, 0x5c, 0x24, 0x48};
   if (!hook::install(0x57cd10, k_step, &step, &orig_step, "actor placement step (0x57cd10)")) g_fix = false;
   static const uint8_t k_move[] = {0x83, 0xec, 0x48, 0x53, 0x55, 0x56, 0x8b, 0xf1};
-  if ((g_fix || g_trace) && !hook::install(0x57d330, k_move, &move_to, &orig_move_to, "actor move-to (0x57d330)")) g_fix = false;
+  g_prisoner = config().prisoner_fix;
+  if ((g_fix || g_trace || g_prisoner) && !hook::install(0x57d330, k_move, &move_to, &orig_move_to, "actor move-to (0x57d330)")) g_fix = false;
   static const uint8_t k_set_activity[] = {0x8b, 0x54, 0x24, 0x04, 0x53, 0x55, 0x8b, 0xe9};
   if (g_trace) hook::install(0x404b50, k_set_activity, &set_activity, &orig_set_activity, "set activity (0x404b50)");
   U9R_LOG("npc placement: fix %s", g_fix ? "on" : "off");
