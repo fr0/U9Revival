@@ -356,6 +356,7 @@ struct Config {
   int area_music_resume_s = 120;  // [Game] AreaMusicResumeSeconds: re-entering resumes instead of restarting.
   int collision_debug_rise = 0;  // [Debug] CollisionDebugRise: first NPC rising >= N units becomes the collision debug actor.
   bool trace_avatar_move = false;  // [Debug] TraceAvatarMove: engine collision log and state changes for the Avatar (actor_height.cpp).
+  int trace_npc = 0;  // [Debug] TraceNpc: NPC record number whose placements npc_placement.cpp logs in full; 0 = off.
   int trace_actor_height = 0;  // [Debug] TraceActorHeight: minimum NPC rise (world units) to log (actor_height.cpp); 0 = off.
   int actor_check_s = 0;  // [Debug] ActorCheck: seconds between actor consistency scans (actor_check.cpp); 0 = off.
   bool memory_map = false;  // [Debug] MemoryMap: address space by owner with each memory line (memory_log.cpp).

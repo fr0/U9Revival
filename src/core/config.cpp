@@ -285,6 +285,7 @@ Config load() {
   c.area_music_resume_s = std::clamp(int(GetPrivateProfileIntW(L"Game", L"AreaMusicResumeSeconds", c.area_music_resume_s, path)), 0, 600);
   c.collision_debug_rise = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"CollisionDebugRise", c.collision_debug_rise, path), 0, 100000);
   c.trace_avatar_move = GetPrivateProfileIntW(L"Debug", L"TraceAvatarMove", 0, path) != 0;
+  c.trace_npc = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"TraceNpc", c.trace_npc, path), 0, 0x1fff);
   c.trace_actor_height = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"TraceActorHeight", c.trace_actor_height, path), 0, 100000);
   c.actor_check_s = std::clamp<int>(GetPrivateProfileIntW(L"Debug", L"ActorCheck", c.actor_check_s, path), 0, 3600);
   c.memory_map = GetPrivateProfileIntW(L"Debug", L"MemoryMap", c.memory_map, path) != 0;

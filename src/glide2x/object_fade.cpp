@@ -11,6 +11,7 @@
 #include <unordered_map>
 
 #include "core/config.h"
+#include "glide2x/npc_placement.h"
 #include "core/hook.h"
 #include "core/log.h"
 #include "glide2x/quest_log.h"
@@ -139,7 +140,10 @@ const void* g_current = nullptr;
 
 void __stdcall on_object(const uint8_t* cam, const uint8_t* obj) {
   g_current = obj;
-  if (g_duration_ms <= 0) return;  // Hook kept only to name the current object (actor shadows).
+  if (g_duration_ms <= 0) {
+    npc_placement::note_drawn(obj, 1.0f);
+    return;
+  }  // Hook kept only to name the current object (actor shadows).
   const uint32_t frame = glide::renderer().frame_index();
   if (frame != g_frame) begin_frame(cam, frame);
   Entry& e = g_objects[obj];
@@ -196,6 +200,7 @@ void __stdcall on_object(const uint8_t* cam, const uint8_t* obj) {
     }
   }
   glide::renderer().set_object_fade(fade);
+  npc_placement::note_drawn(obj, fade);
 }
 
 __declspec(naked) void light_stub() {

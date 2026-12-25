@@ -20,6 +20,7 @@
 #include "core/log.h"
 #include "glide2x/activation_budget.h"
 #include "glide2x/bench.h"
+#include "glide2x/npc_placement.h"
 #include "glide2x/game_timing.h"
 #include "glide2x/pop_trace.h"
 
@@ -985,6 +986,7 @@ void swap_begin() {
 }
 
 void swap_end() {
+  npc_placement::on_frame();
   if (!g_enabled) return;
   const int64_t t = now();
   g_frame.zone[kSwap] += t - g_swap_start;
